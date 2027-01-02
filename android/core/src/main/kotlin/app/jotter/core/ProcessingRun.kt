@@ -196,7 +196,6 @@ class ProcessingRun<N : RunNote>(private val host: Host<N>, private val leave: S
                 }
             }
         }
-        worked = true
         host.transcribed()
     }
 
@@ -209,6 +208,7 @@ class ProcessingRun<N : RunNote>(private val host: Host<N>, private val leave: S
                 speech.process(note, allowDeleteWithoutSpeech = !asked && !note.named, renameToTitle = asked || !note.named, asked, host.cloudOnly(note))
             }
             if (outcome == Outcome.Deferred) return null
+            worked = true
             if (serviceWorked(outcome)) speech.serviceWorks()
             if (outcome is Outcome.Renamed && outcome.newBase != outcome.oldBase) host.renamed(outcome.oldBase, outcome.newBase)
             host.done(note, outcome, asked)
@@ -216,6 +216,8 @@ class ProcessingRun<N : RunNote>(private val host: Host<N>, private val leave: S
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            // A service refusal writes nothing. A local error can come after the transcript was saved (e.g. rename refused).
+            if (e !is ApiException) worked = true
             host.failed(note, e)
             // Nothing that failed on the phone itself gets better with a connection.
             return if (speech.onPhone) null else CloudFailure.of(e)
@@ -237,10 +239,13 @@ class ProcessingRun<N : RunNote>(private val host: Host<N>, private val leave: S
             return true
         }
         if (!speech.titles.stopped && !lookAtDrive(untitled)) return false
-        if (host.notes.isEmpty()) return true   // another folder was chosen
+        if (host.notes.isEmpty() || speech.titles.stopped) return true
+        // Keep the original queue, but a sync may have replaced a transcript (and its document handle) under the same name.
+        val refreshed = if (looked) host.notes.associateBy { it.fileName } else null
         var given = false
-        for (note in untitled) {
+        for (listed in untitled) {
             if (speech.titles.stopped) break
+            val note = if (refreshed == null) listed else refreshed[listed.fileName]?.takeIf { it.hasTranscript } ?: continue
             val named = try {
                 host.blocking { speech.giveTitle(note) }
             } catch (e: CancellationException) {

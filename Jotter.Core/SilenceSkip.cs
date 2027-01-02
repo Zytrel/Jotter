@@ -52,11 +52,24 @@ public static class SilenceSkip
         return skips;
     }
 
+    // The ranges are disjoint and ordered. Do not walk from the start of the recording for every decoder buffer.
+    internal static int FirstEndingAfter(double position, IReadOnlyList<Pause> skips)
+    {
+        int lo = 0, hi = skips.Count;
+        while (lo < hi)
+        {
+            var mid = lo + (hi - lo) / 2;
+            if (skips[mid].End <= position) lo = mid + 1;
+            else hi = mid;
+        }
+        return lo;
+    }
+
     /// <summary>Where playback goes on from this position: behind the silence when it lies in one.</summary>
     public static double From(double position, IReadOnlyList<Pause> skips)
     {
-        foreach (var s in skips) if (position >= s.Start && position < s.End) return s.End;
-        return position;
+        var i = FirstEndingAfter(position, skips);
+        return i < skips.Count && skips[i].Start <= position ? skips[i].End : position;
     }
 
     /// <summary>
@@ -66,19 +79,19 @@ public static class SilenceSkip
     /// </summary>
     public static double Move(double position, double by, IReadOnlyList<Pause> skips)
     {
+        var first = FirstEndingAfter(position, skips);
         if (by >= 0)
         {
-            position = From(position, skips);
-            foreach (var s in skips)
+            for (var i = first; i < skips.Count; i++)
             {
-                if (s.Start < position) continue;
+                var s = skips[i];
                 if (position + by < s.Start) break;
-                by -= s.Start - position;
+                by -= Math.Max(0, s.Start - position);
                 position = s.End;
             }
             return position + by;
         }
-        for (var i = skips.Count - 1; i >= 0; i--)
+        for (var i = Math.Min(first, skips.Count - 1); i >= 0; i--)
         {
             var s = skips[i];
             if (s.Start >= position) continue;
@@ -136,8 +149,9 @@ public sealed class SkippingSource(int sampleRate, int channels, TimeStretcher.S
         while (done < count)
         {
             var place = origin + decoded * 1000.0 / sampleRate;
-            Pause? next = null;
-            foreach (var s in Skips) if (s.End > place + 0.001) { next = s; break; }
+            var ranges = Skips;
+            var index = SilenceSkip.FirstEndingAfter(place + 0.001, ranges);
+            Pause? next = index < ranges.Count ? ranges[index] : null;
             var left = next is { } n ? (long)Math.Ceiling((n.Start - place) * sampleRate / 1000) : long.MaxValue;
             if (left <= 0)
             {

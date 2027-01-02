@@ -12,6 +12,8 @@ public sealed class ScanPlan
     public HashSet<string> TranscribeOnly { get; } = new(FileNames.Comparer);
     /// <summary>Transcript-only notes: title and date from the text.</summary>
     public HashSet<string> Retitle { get; } = new(FileNames.Comparer);
+    // Older versions left transcripts alongside unnamed recordings. Replace those as before, but keep a text arriving after the scan.
+    internal HashSet<string> ExistingTexts { get; } = new(FileNames.Comparer);
 
     /// <summary>How many files <c>leave</c> took out of the plan.</summary>
     public int Left { get; private set; }
@@ -22,6 +24,7 @@ public sealed class ScanPlan
     {
         var plan = new ScanPlan();
         plan.Todo.AddRange(NoteProcessor.FindNew(files).Where(f => !noSpeech.Contains(f)));
+        if (plan.Todo.Count > 0) plan.ExistingTexts.UnionWith(files.Where(NoteIds.IsTranscript));
         foreach (var f in NoteProcessor.FindUntranscribed(files).Where(f => !noSpeech.Contains(f))) { plan.TranscribeOnly.Add(f); plan.Todo.Add(f); }
         foreach (var f in NoteProcessor.FindUnnamedOrphanTranscripts(files).Where(f => !noSpeech.Contains(f))) { plan.Retitle.Add(f); plan.Todo.Add(f); }
         if (skip != null) plan.Todo.RemoveAll(skip.Contains);
@@ -170,7 +173,7 @@ public static class NoteRunner
             var go = await StepAsync(i, path, async () =>
             {
                 if (plan.Retitle.Contains(path)) await Task.Run(() => processor.RetitleTranscriptAsync(path, ct));
-                else if (plan.TranscribeOnly.Contains(path)) await Task.Run(() => processor.RetranscribeAsync(path, ct));
+                else if (plan.TranscribeOnly.Contains(path)) await Task.Run(() => processor.RetranscribeAsync(path, ct, onlyIfMissing: true));
                 else if (kept?.Find(path) is { } waiting)
                 {
                     // Heard in an earlier run that ended before the title: the speech model is not needed for it again.
@@ -178,12 +181,13 @@ public static class NoteRunner
                     if (collect) heard[path] = waiting;
                     else { await NewAsync(path, () => Task.Run(() => processor.FinishAsync(waiting, ct))); kept.Remove(path); }
                 }
-                else if (!collect) await NewAsync(path, () => Task.Run(() => processor.ProcessAsync(path, ct)));
                 else
                 {
-                    await NewAsync(path, async () =>
+                    var missing = !plan.ExistingTexts.Contains(Path.ChangeExtension(path, ".txt"));
+                    if (!collect) await NewAsync(path, () => Task.Run(() => processor.ProcessAsync(path, ct, onlyIfMissing: missing)));
+                    else await NewAsync(path, async () =>
                     {
-                        var h = await Task.Run(() => processor.HearAsync(path, ct));
+                        var h = await Task.Run(() => processor.HearAsync(path, ct, onlyIfMissing: missing));
                         if (h.Done == null) { heard[path] = h; kept?.Add(h); }
                     });
                 }

@@ -45,6 +45,31 @@ class ProcessingRunTest {
         }
     }
 
+    @Test fun aTranscriptReplacedBeforeTheTitleSyncUsesTheCurrentDocument() {
+        for (run in listOf(::app, ::worker)) {
+            val old = done("A - First words")
+            val fresh = old.copy()
+            val phone = FakePhone(old, cloud("B")).apply {
+                owed += old.fileName
+                onDrive += old.fileName
+                meanwhile["B"] = { folder[0] = fresh }
+                title = { if (it.fileName == old.fileName) assertTrue(it === fresh); Heard.Title }
+            }
+            run(phone)
+            assertTrue("name A - First words" in phone.log)
+        }
+    }
+
+    @Test fun aFailedTranscriptionAfterLookingAtDriveDoesNotSyncAgain() {
+        for (run in listOf(::app, ::worker)) {
+            val phone = FakePhone(cloud("A")).apply { onDrive += "A.m4a"; heard["A"] = Heard.Busy }
+            val result = run(phone)
+            assertFalse(result.worked)
+            assertEquals(1, phone.log.count { it == "sync" })
+            assertTrue("transcribe A" in phone.log)
+        }
+    }
+
     @Test fun aRecordingThatCannotBeTranscribedNowIsNoReasonToLookAtDrive() {
         for (run in listOf(::app, ::worker)) {
             val phone = FakePhone(FakeNote("A", route = SpeechRoute.Wait), cloud("B")).apply { onDrive += "A.m4a" }

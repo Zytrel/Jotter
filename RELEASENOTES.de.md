@@ -6,7 +6,7 @@ Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Not
 
 Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu oder behoben ist, ohne Ursachen und Interna. Unter "### Neu", "### Geändert" und "### Behoben" einordnen (leere weglassen) und jeden mit „Windows:“, „Android:“, „Uhr:“ oder „Windows und Android:“ beginnen; ohne Angabe gilt er für alle. Die Apps zeigen die eigene Plattform zuerst.
 
-## 1.3.1-Alpha1 (2027-01-01)
+## 1.3.1-Alpha1 (2027-01-02)
 
 ### Neu
 
@@ -24,6 +24,8 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Windows: Eine Aufnahme, die das Handy ohne Audioverarbeitung transkribiert hat, bekommt wieder die Verarbeitung, die in Windows eingeschaltet ist. Text und Titel bleiben. Aufnahmen der letzten 7 Tage werden nachgeholt.
 - Android: Eine Aufnahme, bei der Windows das Rauschen entfernt hat, gilt auch auf dem Handy als verarbeitet.
 - Android: Die hervorgehobene Stelle passt wieder, nachdem eine Aufnahme zugeschnitten wurde.
+- Windows: Ein Text, der für eine Aufnahme ankommt, während eine andere verarbeitet wird, wird nicht mehr ersetzt.
+- Uhr: Ist „Automatisch zum Handy senden“ aus, versucht „Jetzt senden“ es weiter, bis die Aufnahmen angekommen sind, auch wenn die App zwischendurch geöffnet wird. Solange das Handy eine Aufnahme noch nicht bestätigt hat, wird sie nicht bei jedem Versuch erneut gesendet.
 
 ## 1.3.0-Alpha2 (2027-01-01)
 

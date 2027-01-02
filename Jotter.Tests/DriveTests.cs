@@ -367,7 +367,8 @@ public class DriveSyncTests : IDisposable
         Assert.Single(named);
     }
 
-    [Fact] public async Task Recordings_that_came_down_before_are_named_once_if_they_are_of_the_last_days()
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task Recordings_that_came_down_before_are_named_once_if_they_are_of_the_last_days(bool otherFolder)
     {
         var d = new FakeDrive();
         d.Add("recent.m4a", "one");
@@ -379,10 +380,15 @@ public class DriveSyncTests : IDisposable
         var state = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file))!.AsObject();
         state.Remove("Filling"); state.Remove("LookedForUnedited");
         File.WriteAllText(file, state.ToJsonString());
+        d.Add("fresh.m4a", "three");
+        if (otherFolder) File.Delete(Path.Combine(dir, "recent.m4a"));
         var named = new List<string>();
         for (var i = 0; i < 2; i++)
-            await new DriveSync(d, "folder", dir, stateDir) { Unedited = p => named.Add(Path.GetFileName(p)), UtcNow = () => new DateTime(2026, 12, 5, 0, 0, 0, DateTimeKind.Utc) }.SyncAsync();
-        Assert.Equal(["recent.m4a"], named);
+            await new DriveSync(d, "folder", dir, stateDir) { FolderChanged = otherFolder && i == 0,
+                Unedited = p => named.Add(Path.GetFileName(p)), UtcNow = () => new DateTime(2026, 12, 5, 0, 0, 0, DateTimeKind.Utc) }.SyncAsync();
+        Assert.True(File.Exists(Path.Combine(dir, "recent.m4a")));
+        if (otherFolder) Assert.Empty(named);
+        else Assert.Equal(["fresh.m4a", "recent.m4a"], named.Order());
     }
 
     [Fact] public async Task A_recording_that_was_held_back_goes_up_as_it_is_when_the_run_did_not_finish_it()

@@ -188,7 +188,7 @@ class AudioPlayer(
                 now = pendingSeek() ?: SilenceSkip.from(now, skips).also { if (it - now > SEEK_PLAY_MS) seek(p, it) }
                 _state.update { it.copy(positionMs = now) }
                 // Looks again when the next silence begins, so that little of it is heard.
-                val ahead = skips.firstOrNull { it.first > now }?.let { (it.first - now) / _state.value.speed } ?: TICK_MS.toFloat()
+                val ahead = SilenceSkip.nextStart(now, skips)?.let { (it - now) / _state.value.speed } ?: TICK_MS.toFloat()
                 delay(ahead.toLong().coerceIn(20, TICK_MS))
             }
         }

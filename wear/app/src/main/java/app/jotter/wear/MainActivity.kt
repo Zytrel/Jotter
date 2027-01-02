@@ -197,7 +197,7 @@ class MainActivity : ComponentActivity() {
         val store = NoteStore.get(this)
         lifecycleScope.launch(Dispatchers.IO) { store.tidy() }
         // Opening the app tries right away, even when an earlier retry is still waiting out its backoff.
-        SendWorker.enqueue(this, now = true, force = false)
+        SendWorker.sendWaiting(this)
         SendWorker.schedulePeriodic(this)
         refreshPermission()
         val looks = LookStore.get(this)
@@ -542,7 +542,7 @@ private fun Screen(
                 sendStatus = sendState.status,
                 problem = sendProblem(sendState.status, notConfirmed),
                 // A second tap while sending would stop the running pass and send its note again.
-                onSendNow = { if (!NoteSender.isSending) SendWorker.enqueue(context, now = true, manual = true) },
+                onSendNow = { if (!NoteSender.isSending) SendWorker.sendNow(context) },
                 onOpen = { selected = it; go(Page.Note) },
                 onDelete = { selected = it; go(Page.Delete) },
             )

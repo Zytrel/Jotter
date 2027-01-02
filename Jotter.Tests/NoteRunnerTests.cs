@@ -77,6 +77,28 @@ public class NoteRunnerTests : IDisposable
         Assert.False(NoteProcessor.HasPending(dir, noSpeech, failed));   // no later run replaces the text
     }
 
+    [Theory, InlineData(false, false), InlineData(false, true), InlineData(true, false), InlineData(true, true)]
+    public async Task Text_arriving_while_another_note_is_transcribed_is_kept(bool named, bool collect)
+    {
+        Make("First.m4a", 1);
+        var path = Make("2026-12-03 0505" + (named ? " - Test" : "") + ".m4a", 5);
+        var noSpeech = new NoSpeechMemory();
+        var plan = ScanPlan.Build(NoteProcessor.ListFiles(dir), noSpeech);
+        Assert.Equal(path, plan.Todo[1]);
+        var listener = new FakeTranscriber(n =>
+        {
+            if (n == 1) File.WriteAllText(Path.ChangeExtension(path, ".txt"), "Vom Handy.");
+            return "Text der ersten Aufnahme.";
+        });
+        var result = await NoteRunner.RunAsync(plan, Proc(listener), noSpeech, new(), () => false, default, collect: collect);
+        Assert.Equal(0, result.Errors);
+        Assert.Equal(1, listener.Calls);
+        var txt = Assert.Single(Directory.GetFiles(dir, "2026-12-03 0505 - *.txt"));
+        Assert.Equal("Vom Handy.", File.ReadAllText(txt));
+        Assert.True(File.Exists(Path.ChangeExtension(txt, ".m4a")));
+        Assert.Empty(ScanPlan.Build(NoteProcessor.ListFiles(dir), noSpeech).Todo);
+    }
+
     [Fact] public async Task A_named_recording_whose_text_arrives_during_the_run_is_no_error()
     {
         var path = Make("2026-12-03 0505 - Test.m4a", 5);

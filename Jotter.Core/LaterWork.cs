@@ -81,9 +81,12 @@ public sealed class LaterWork(string? file = null)
         {
             var dir = f.DirectoryName!;
             var name = Path.GetFileNameWithoutExtension(audioPath);
-            Known.RemoveAll(e => FileNames.Same(e.Folder, dir) && (e.FileName != null
+            bool SameName(Entry e) => FileNames.Same(e.Folder, dir) && (e.FileName != null
                 ? FileNames.Same(e.FileName, f.Name)
-                : e.SimpleName != null && FileNames.Same(e.SimpleName, name)));
+                : e.SimpleName != null && FileNames.Same(e.SimpleName, name));
+            // Drive can add audio edits for a note the tray already queued for a better title.
+            simpleTitle |= Known.Exists(e => SameName(e) && Is(e, f) && e.SimpleName == name);
+            Known.RemoveAll(SameName);
             Known.Add(new(dir, f.Length, f.LastWriteTimeUtc.Ticks, edits, simpleTitle ? name : null, f.Name));
             Save();
         }

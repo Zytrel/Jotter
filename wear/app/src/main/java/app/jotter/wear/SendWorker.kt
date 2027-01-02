@@ -9,6 +9,19 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import java.util.concurrent.TimeUnit
 
+/** Automatic requests must not replace a manual retry when auto sync is off. Only the initial request can bypass the ack wait. */
+internal enum class SendMode {
+    Skip, Normal, Force;
+
+    companion object {
+        fun forRequest(autoSync: Boolean, manual: Boolean, force: Boolean, attempt: Int) = when {
+            !manual && !autoSync -> Skip
+            force && attempt == 0 -> Force
+            else -> Normal
+        }
+    }
+}
+
 /**
  * Sends queued notes. While notes remain (phone unreachable, or sent and waiting for the ack) the work is retried
  * with exponential backoff; the ack or a reachable phone usually triggers it earlier.
@@ -16,11 +29,10 @@ import java.util.concurrent.TimeUnit
 class SendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         NoteStore.get(applicationContext).tidy()
-        // With auto sync off, only the "Send now" button (manual) delivers notes.
-        if (!inputData.getBoolean(KEY_MANUAL, false) && !WatchSettings.get(applicationContext).autoSync.value) {
-            return Result.success()
-        }
-        return when (NoteSender(applicationContext).sendPending(force = inputData.getBoolean(KEY_FORCE, false))) {
+        val mode = SendMode.forRequest(WatchSettings.get(applicationContext).autoSync.value,
+            inputData.getBoolean(KEY_MANUAL, false), inputData.getBoolean(KEY_FORCE, false), runAttemptCount)
+        if (mode == SendMode.Skip) return Result.success()
+        return when (NoteSender(applicationContext).sendPending(force = mode == SendMode.Force)) {
             NoteSender.Outcome.NOTHING_PENDING -> Result.success()
             else -> Result.retry()
         }
@@ -42,11 +54,11 @@ class SendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         }
 
         /**
-         * "Auto sync" was just switched on: sends what is waiting now. Notes sent a moment ago and still waiting for the ack
+         * The app opened or "Auto sync" was just switched on. Notes sent a moment ago and still waiting for the ack
          * are left alone. A pass that is already sending is not interrupted, or its note would go out twice.
          */
         fun sendWaiting(context: Context) {
-            if (!NoteSender.isSending) enqueue(context, now = true, force = false)
+            if (!NoteSender.isSending) enqueue(context, force = false)
         }
 
         /**
@@ -54,26 +66,24 @@ class SendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
          * way would start over); it takes the new one along when it is through. With auto sync off the note waits for "Send now".
          */
         fun sendNew(context: Context) {
-            if (!WatchSettings.get(context).autoSync.value) return
-            if (!NoteSender.takeAlong()) enqueue(context, now = true, force = false)
+            enqueue(context, force = false, takeAlong = true)
         }
 
         /** The phone came into reach: sends what is waiting, without stopping a pass that is already sending to it. */
         fun phoneReachable(context: Context) {
-            if (!NoteSender.takeAlong()) enqueue(context, now = true)
+            enqueue(context, force = true, takeAlong = true)
         }
 
-        /** Schedules a send pass; [now] replaces a pending retry so that the pass starts immediately. */
-        fun enqueue(context: Context, now: Boolean = false, manual: Boolean = false, force: Boolean = now) {
+        fun sendNow(context: Context) = enqueue(context, force = true, manual = true)
+
+        private fun enqueue(context: Context, force: Boolean, manual: Boolean = false, takeAlong: Boolean = false) {
+            val mode = SendMode.forRequest(WatchSettings.get(context).autoSync.value, manual, force, attempt = 0)
+            if (mode == SendMode.Skip || (takeAlong && NoteSender.takeAlong())) return
             val request = OneTimeWorkRequestBuilder<SendWorker>()
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                 .setInputData(androidx.work.workDataOf(KEY_FORCE to force, KEY_MANUAL to manual))
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork(
-                UNIQUE_NAME,
-                if (now) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
-                request,
-            )
+            WorkManager.getInstance(context).enqueueUniqueWork(UNIQUE_NAME, ExistingWorkPolicy.REPLACE, request)
         }
     }
 }

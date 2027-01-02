@@ -6,7 +6,7 @@ Both files are built into the apps and shown under Settings > Release Notes. Kee
 
 Keep entries short: one line per change, saying what is new or fixed in plain words, without causes or internals. Sort them under "### New", "### Changed" and "### Fixed" (leave out empty ones) and start each with "Windows:", "Android:", "Watch:" or "Windows and Android:"; no start means all. The apps list their own platform first.
 
-## 1.3.1-Alpha1 (2027-01-01)
+## 1.3.1-Alpha1 (2027-01-02)
 
 ### New
 
@@ -24,6 +24,8 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows: a recording that the phone transcribed without audio processing gets the processing that is switched on in Windows again. Text and title stay. Recordings of the last 7 days are made up for.
 - Android: a recording whose noise was removed in Windows counts as processed on the phone, too.
 - Android: the highlighted passage fits again after a recording was trimmed.
+- Windows: a text that comes in for a recording while another one is being processed is no longer replaced.
+- Watch: with "Auto sync to phone" off, "Send now" keeps trying until the recordings have arrived, also when the app is opened in between. While the phone has not confirmed a recording yet, it is not sent again with every try.
 
 ## 1.3.0-Alpha2 (2027-01-01)
 

@@ -80,16 +80,20 @@ public class FileSafetyTests : IDisposable
         Assert.Equal("old", File.ReadAllText(p));
     }
 
-    /// <summary>Only Windows refuses to replace a file that is open.</summary>
-    [Fact] public async Task Atomic_write_waits_for_a_reader_and_gives_up_without_loss()
+    /// <summary>
+    /// Only Windows refuses to replace a file that is open. The reader is closed by a thread of its own: on the thread pool
+    /// the other test classes running at the same time can hold it back for longer than the write waits.
+    /// </summary>
+    [Fact] public void Atomic_write_waits_for_a_reader_and_gives_up_without_loss()
     {
         if (!OperatingSystem.IsWindows()) return;
         var p = Path.Combine(dir, "note.txt");
         File.WriteAllText(p, "old");
         var reader = File.OpenRead(p);
-        var release = Task.Run(async () => { await Task.Delay(200); reader.Dispose(); });
-        AtomicFile.WriteAllText(p, "new");
-        await release;
+        var release = new Thread(() => { Thread.Sleep(200); reader.Dispose(); });
+        release.Start();
+        try { AtomicFile.WriteAllText(p, "new"); }
+        finally { release.Join(); }
         Assert.Equal("new", File.ReadAllText(p));
         using (File.OpenRead(p)) Assert.ThrowsAny<Exception>(() => AtomicFile.WriteAllText(p, "newer"));
         Assert.Equal("new", File.ReadAllText(p));

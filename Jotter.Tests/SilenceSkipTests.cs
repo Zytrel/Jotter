@@ -7,6 +7,32 @@ public class SilenceSkipTests
 {
     const int Rate = 1000;   // one frame is one millisecond
 
+    sealed class ManyPauses : IReadOnlyList<Pause>
+    {
+        public int Reads;
+        public int Count => 100_000;
+        public Pause this[int i] { get { Reads++; return new(i * 2000, i * 2000 + 1000); } }
+        public IEnumerator<Pause> GetEnumerator() => Enumerable.Range(0, Count).Select(i => this[i]).GetEnumerator();
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    [Fact] public void The_decoder_and_seek_find_a_late_pause_without_revisiting_all_earlier_ones()
+    {
+        var skips = new ManyPauses();
+        const int start = 99_998 * 2000;
+        var recording = new Recording(start + 4000) { At = start };
+        var player = recording.Player();
+        player.Skips = skips;
+        player.Reset(start);
+        Assert.Equal(10, player.Read(new float[10], 0, 10));
+        Assert.Equal(start + 1010, recording.At);
+        Assert.Equal(start + 1000, SilenceSkip.From(start + 999, skips));
+        Assert.Equal(start + 1000, SilenceSkip.From(start + 1000, skips));
+        Assert.Equal(start - 1, SilenceSkip.Move(start + 1000, -1, skips));
+        Assert.Equal(start + 1001, SilenceSkip.Move(start + 500, 1, skips));
+        Assert.InRange(skips.Reads, 1, 150);
+    }
+
     /// <summary>A recording whose samples are their own place, so that every test sees what is heard.</summary>
     sealed class Recording(int length, int channels = 1, int seekError = 0)
     {
