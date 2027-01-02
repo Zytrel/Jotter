@@ -60,7 +60,9 @@ public sealed class PictureTests(TestApp app)
         d.ShowPage(3); await Ui.Settle();
         Shot(w, $"{name}-3-used");
         d.ShowPage(0);
+        var question = Ui.Expect<ConfirmWindow>(q => Ui.Click(Ui.ButtonWith(q, Strings.Get("ReplaceColorsNo"))));   // the picked colors stay
         Ui.All<RadioButton>(d).First(b => b.Name == AppTheme.Custom).IsChecked = true;
+        await question.Done();
         Ui.All<ToggleButton>(d).First(b => b.Name == "PrimaryColor").IsChecked = true;
         w.Height = 1010;
         await Ui.Settle();
