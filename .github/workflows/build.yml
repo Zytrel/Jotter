@@ -79,6 +79,11 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # As the README says to build it; there is no package for Linux yet.
+      - name: Publish (linux-x64)
+        if: runner.os == 'Linux'
+        run: dotnet publish Jotter.App.Linux -c Release -r linux-x64 --self-contained false -o out-linux
+
   build:
     needs: test
     runs-on: windows-latest

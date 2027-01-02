@@ -220,7 +220,7 @@
     <Style Selector="^:pointerover /template/ Border#B"><Setter Property="Opacity" Value="0.88"/></Style>
   </ControlTheme>
 
-  <!-- Filter pill in the list header ("Unread 3", ">2m"): outlined, gold outline while on. -->
+  <!-- Filter pill in the list header ("Unread 3", ">1m"): outlined, gold outline while on. -->
   <ControlTheme x:Key="PillToggle" TargetType="ToggleButton">
     <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
     <Setter Property="Cursor" Value="Hand"/>

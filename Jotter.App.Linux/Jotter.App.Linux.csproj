@@ -28,6 +28,8 @@
     <ProjectReference Include="..\Jotter.Linux\Jotter.Linux.csproj" />
     <!-- Built and published into the same folder: Jotter.LocalAI, the process that runs the local models. -->
     <ProjectReference Include="..\Jotter.LocalAI.Linux\Jotter.LocalAI.Linux.csproj" />
+    <!-- As on Windows: the colliding CPU variants stay out, Jotter.LocalAI brings them in folders of their own. -->
+    <PackageReference Include="LLamaSharp.Backend.Cpu" Version="0.25.0" ExcludeAssets="all" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Jotter.Desktop" />
@@ -40,4 +42,13 @@
     <EmbeddedResource Include="..\Jotter.App\Themes\Dark.xaml;..\Jotter.App\Themes\Light.xaml;..\Jotter.App\Themes\Classic.xaml;..\Jotter.App\Themes\Modern.xaml;..\Jotter.App\Themes\ModernDark.xaml;..\Jotter.App\Themes\ModernLight.xaml"
                       LogicalName="Themes/%(Filename)%(Extension)" Link="Themes\Windows\%(Filename)%(Extension)" />
   </ItemGroup>
+  <!-- Whisper.net brings its native libraries for every platform along in runtimes/. A published Jotter for Linux x64 keeps its own only. -->
+  <Target Name="PublishOnlyLinuxX64Runtimes" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(RuntimeIdentifier)' == 'linux-x64'">
+    <ItemGroup>
+      <_PublishedFile Include="@(ResolvedFileToPublish)" Slashed="$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\', '/'))" />
+      <_ForeignFile Include="@(_PublishedFile)" Condition="$([System.String]::Copy('%(Slashed)').StartsWith('runtimes/')) and !$([System.String]::Copy('%(Slashed)').Contains('/linux-x64/'))" />
+      <_ForeignFile Include="@(_PublishedFile)" Condition="'%(Extension)' == '.metal'" />
+      <ResolvedFileToPublish Remove="@(_ForeignFile)" />
+    </ItemGroup>
+  </Target>
 </Project>
