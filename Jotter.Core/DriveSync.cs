@@ -39,6 +39,10 @@ public class DriveSyncState
     public Dictionary<string, DriveSyncEntry> Files { get; set; } = new();
     /// <summary>The notes the last run had to leave as they are, each with the reason (see <see cref="DriveSync.ProblemOf"/>).</summary>
     public Dictionary<string, string> Problems { get; set; } = new();
+    /// <summary>The first sync of this folder has not gone through yet: what comes down is the collection as it is, nothing new.</summary>
+    public bool Filling { get; set; }
+    /// <summary>The recordings that had come down before <see cref="DriveSync.Unedited"/> existed were looked through for it, once.</summary>
+    public bool LookedForUnedited { get; set; }
 }
 
 /// <summary>
@@ -56,6 +60,16 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
     /// under their new name. The caller has to sync again without this (the report says how many were left).
     /// </summary>
     public Func<string, bool>? HoldNew { get; init; }
+
+    /// <summary>
+    /// Called with the path of every new recording that came from Drive as it was recorded: no device has edited its audio, and it
+    /// was not brought back to its original either. Not for what the first sync of a folder brings. The first sync that knows this
+    /// also names those of the last days (<see cref="LookBack"/>), which came down before.
+    /// </summary>
+    public Action<string>? Unedited { get; init; }
+
+    /// <summary>How far back recordings are named that are here already (see <see cref="Unedited"/>).</summary>
+    public static readonly TimeSpan LookBack = TimeSpan.FromDays(7);
 
     /// <summary>
     /// Another audio folder was chosen since the last sync that went through (see <see cref="DriveSettings.IsOtherFolder"/>). The state
@@ -134,7 +148,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             }
         }
         catch (Exception ex) { Log.Error("Drive sync state unreadable, starting it fresh", ex); }
-        return new DriveSyncState { FolderId = folderId };
+        return new DriveSyncState { FolderId = folderId, Filling = true, LookedForUnedited = true };
     }
 
     void SaveState(DriveSyncState s)
@@ -264,6 +278,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
         try
         {
             var report = await SyncAsync(state, listing, ct);
+            if (state.Filling) { state.Filling = false; unsaved++; }
             return (report, renamedOnDrive || report.Uploaded + report.Trashed > 0 ? null : listing);
         }
         finally { if (unsaved > 0) SaveState(state); }
@@ -503,6 +518,8 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
 
         // Pull recordings before transcripts. Within each group, renames go first to free their old names, and files known here come
         // before new ones, so that a second copy is compared with the titled recording as it is on Drive now.
+        bool AsRecorded(DriveFile f) => NoteFiles.IsAudio(f.Name) && f.AudioMark == null &&
+            !(f.OriginRevisionFor is { } original && original.Equals(f.Sha256, StringComparison.OrdinalIgnoreCase));   // restored by the user
         var recordings = remote.Where(f => !NoteIds.IsTranscript(f.Name) && f.NoteId != null).ToDictionary(f => f.NoteId!);
         var pullOrder = remote.OrderBy(r => NoteIds.IsTranscript(r.Name))
             .ThenByDescending(r => state.Files.TryGetValue(r.Id, out var known) && known.Name != r.Name)
@@ -627,7 +644,17 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             {
                 if (!await DownloadAsync(r, path, null)) continue;
                 var ne = new DriveSyncEntry(); Remember(ne, r, path); state.Files[r.Id] = ne; down++;
+                if (!state.Filling && !FolderChanged && AsRecorded(r)) Unedited?.Invoke(path);
             }
+            SaveSoon(state);
+        }
+
+        if (!state.LookedForUnedited)
+        {
+            foreach (var r in remote)
+                if (r.Created > UtcNow() - LookBack && AsRecorded(r) && !held.Contains(r.Id) && state.Files.TryGetValue(r.Id, out var there) &&
+                    Path.Combine(localDir, r.Name) is var path && File.Exists(path) && !LocalChanged(there, path)) Unedited?.Invoke(path);
+            state.LookedForUnedited = true;
             SaveSoon(state);
         }
 

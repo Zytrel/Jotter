@@ -1125,7 +1125,7 @@ private fun NoteDetail(
         val length = note?.durationMs ?: 0L
         val heard by remember(note?.key, text, length) {
             // Reads a file and lines up all words: only once it plays, not for every letter that is typed.
-            val follower by lazy(LazyThreadSafetyMode.NONE) { TextFollow(text, Timings.read(context, text), length) }
+            val follower by lazy(LazyThreadSafetyMode.NONE) { TextFollow(text, Timings.read(context, text, length), length) }
             derivedStateOf {
                 val now = playback.value
                 if (note != null && now.key == note.key && (now.playing || now.positionMs in 1 until now.durationMs)) follower.at(now.positionMs) else null

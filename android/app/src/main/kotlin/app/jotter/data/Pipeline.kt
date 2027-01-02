@@ -296,12 +296,15 @@ class Pipeline(
         if (!LocalSpeech.installed(context)) throw MissingModelException()
         DraftTranscript.begin(note.baseName)
         val words = mutableListOf<app.jotter.core.TimedWord>()
+        var lengthMs = 0
         val text = AudioEditor(context, store).withSound(note, rememberAudio) { sound ->
             val heard = LocalSpeech.transcribe(context, sound, words) { DraftTranscript.heard(Annotations.strip(it)) }
             // The paragraphs come after the clean-up, which makes one line of everything.
-            Pauses.paragraphs(Annotations.strip(heard), words, Pauses.find(AudioAnalyzer.levels(sound)))
+            val levels = AudioAnalyzer.levels(sound)
+            lengthMs = levels.size * Pauses.WINDOW_MS
+            Pauses.paragraphs(Annotations.strip(heard), words, Pauses.find(levels))
         }
-        if (rememberAudio == null) Timings.write(context, text, words)
+        if (rememberAudio == null) Timings.write(context, text, words, lengthMs)
         return text
     }
 

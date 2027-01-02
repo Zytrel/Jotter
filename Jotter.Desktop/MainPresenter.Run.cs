@@ -316,7 +316,7 @@ public sealed partial class MainPresenter
         var cloudAway = false;   // in the tray: the service cannot be used now, so the others wait too
         RunResult result;
         try { result = await NoteRunner.RunAsync(plan, svc.Proc, noSpeech, tray ? new() : failedFiles, () => autoPaused || cloudAway || token.IsCancellationRequested || quitting || closed, token,
-            onStart: (index, total, path) => { BeginDraft(curPath = path); WorkOn(path); curIndex = index; curTotal = total; curFile = Path.GetFileName(path); Report(new ProgressInfo(ProgressKind.Transcribing)); },
+            onStart: (index, total, path) => { if (!tray && !transcribeOnly.Contains(path)) later.Drop(path); BeginDraft(curPath = path); WorkOn(path); curIndex = index; curTotal = total; curFile = Path.GetFileName(path); Report(new ProgressInfo(ProgressKind.Transcribing)); },
             onError: ex => { MarkFailed(); if (tray) cloudAway = !NoteFailedInTray(curPath, ex); },
             afterEach: () => { workingOn = null; FinishDraft(curPath, () => RefreshList()); }, say: Said,
             collect: svc.Collect,
@@ -390,11 +390,14 @@ public sealed partial class MainPresenter
     {
         if (autoPaused || quitting || !ProcessingActive || playback != null || !AudioFolder.IsUsable(folder) || !later.Any(folder)) return;
         var dir = folder;
-        var todo = (await Task.Run(() => later.Take(dir))).Where(w => !InUse(w.AudioPath, starting: true)).ToList();
+        var todo = (await Task.Run(() => later.Take(dir)))
+            // Without a transcript it is still a new recording: it gets its audio edits first, with the run over the folder.
+            .Where(w => w.Entry.SimpleName != null || File.Exists(Path.ChangeExtension(w.AudioPath, ".txt")))
+            .Where(w => !InUse(w.AudioPath, starting: true)).ToList();
         if (todo.Count == 0 || autoPaused || quitting) return;
         syncOnly = false;
         ShowStrip(false); StatusKey = "Working"; SetStatus("");
-        Log.Info($"Finishing {todo.Count} note(s) that were transcribed online in the tray");
+        Log.Info($"Finishing {todo.Count} note(s) that have their transcript already");
         var token = runCts!.Token;
         await using var svc = CreateServices(waiting: todo.Count);
         try

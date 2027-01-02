@@ -31,8 +31,7 @@ public sealed partial class MainPresenter
     Func<string, bool>? HoldUnfinished(bool arrivedOnly)
     {
         if (!settings.Drive.Usable || !AudioFolder.IsUsable(folder)) return null;
-        var edits = settings.NormalizeAudio || settings.TrimSilence || settings.DeclickAudio || settings.DenoiseAudio;
-        if (edits && OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, folder) == null) return null;
+        if (EditsAudio && OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, folder) == null) return null;
         try
         {
             var files = NoteProcessor.ListFiles(folder);
@@ -95,7 +94,7 @@ public sealed partial class MainPresenter
             var api = driveClient(d, lab.History);
             var sync = new DriveSync(api, d.FolderId, folder, audioHistory: lab.History, stars: stars,
                 backup: settings.OriginalsInDrive ? OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, folder) : null)   // without it, originals stay on this PC only
-                { HoldNew = holdNew, FolderChanged = d.IsOtherFolder(folder) };
+                { HoldNew = holdNew, FolderChanged = d.IsOtherFolder(folder), Unedited = EditsAudio ? NoteUnedited : null };
             var synced = d.SyncKey(folder);
             // Nothing new on Drive since the last sync: that sync's listing is still right, and Drive is not asked for it again.
             var look = await driveSeen.LookAsync(api, d.FolderId, token);
@@ -155,6 +154,19 @@ public sealed partial class MainPresenter
             // Back to what the line said before: the sync at the end of a run used to leave "working" behind for good.
             StatusKey = statusBefore == "SyncingDrive" ? "Ready" : statusBefore; SetStatus("");
         }
+    }
+
+    /// <summary>One of the audio edits for new recordings is switched on.</summary>
+    bool EditsAudio => settings.NormalizeAudio || settings.TrimSilence || settings.DeclickAudio || settings.DenoiseAudio;
+
+    /// <summary>
+    /// A recording came from Drive as it was recorded. Without a transcript it is a new one for the next run. With one (made by the
+    /// phone, whose own audio processing is off) no run would touch it: its audio edits are made up for, the transcript stays.
+    /// </summary>
+    void NoteUnedited(string path)
+    {
+        try { if (Loudness.CanNormalize(path) && lab.History.Read(path) == null) later.Add(path, edits: true, simpleTitle: false); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("The audio edits are not made up for: " + path, ex); }
     }
 
     readonly TranscriptDocs transcriptDocs = new();

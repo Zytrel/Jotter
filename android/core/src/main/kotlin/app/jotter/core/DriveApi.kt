@@ -424,8 +424,8 @@ class DriveApi(
         // A content replacement can leave old custom properties on Drive. Never show stale edits.
         internal fun audioMark(mark: String?, checksum: String): String {
             if (checksum.length != 64 || mark == null || !mark.substringAfter(':', "").equals(checksum, ignoreCase = true)) return ""
-            // Letters in a fixed order: N normalized, T trimmed, D de-clicked.
-            return mark.substringBefore(':').takeIf { it.isNotEmpty() && Regex("N?T?D?").matches(it) }.orEmpty()
+            // Letters in a fixed order: N normalized, T trimmed, D de-clicked, R noise removed.
+            return mark.substringBefore(':').takeIf { it.isNotEmpty() && Regex("N?T?D?R?").matches(it) }.orEmpty()
         }
         const val ORIGIN_PROPERTY = "jotterOrigin"
         private val DIGEST = Regex("[0-9A-Fa-f]{64}")
