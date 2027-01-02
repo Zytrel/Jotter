@@ -6,6 +6,12 @@ Both files are built into the apps and shown under Settings > Release Notes. Kee
 
 Keep entries short: one line per change, saying what is new or fixed in plain words, without causes or internals. Sort them under "### New", "### Changed" and "### Fixed" (leave out empty ones) and start each with "Windows:", "Linux:", "Android:", "Watch:" or several of them ("Windows and Android:"), in this order; no start means all. The apps list their own platform first, then the others in this order.
 
+## 1.3.1-Alpha2 (2027-01-02)
+
+### Changed
+
+- Windows and Android: long recordings now begin at 1 minute instead of 2: in the filter (">1m", "Long"), in the Android list widget and with "Use Cloud for long recordings (>1m) only". With that option on, recordings between 1 and 2 minutes go to the online service, too.
+
 ## 1.3.1-Alpha1 (2027-01-02)
 
 ### New

@@ -20,7 +20,7 @@ data class JotterSettings(
     val useCloud: Boolean = false,
     /** Transcribe on this phone with the speech model. */
     val onDevice: Boolean = false,
-    /** With [onDevice]: recordings of two minutes or more go to the cloud service (see [CloudUse]). */
+    /** With [onDevice]: recordings of one minute or more go to the cloud service (see [CloudUse]). */
     val cloudLong: Boolean = false,
     /** A cloud service writes the titles, also of recordings transcribed on the phone; off = rule-based titles only. */
     val cloudTitles: Boolean = false,

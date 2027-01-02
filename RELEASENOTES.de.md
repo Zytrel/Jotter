@@ -6,6 +6,12 @@ Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Not
 
 Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu oder behoben ist, ohne Ursachen und Interna. Unter "### Neu", "### Geändert" und "### Behoben" einordnen (leere weglassen) und jeden mit „Windows:“, „Linux:“, „Android:“, „Uhr:“ oder mehreren davon („Windows und Android:“) beginnen, in dieser Reihenfolge; ohne Angabe gilt er für alle. Die Apps zeigen die eigene Plattform zuerst, danach die anderen in dieser Reihenfolge.
 
+## 1.3.1-Alpha2 (2027-01-02)
+
+### Geändert
+
+- Windows und Android: Als lang gelten Aufnahmen jetzt ab 1 Minute statt ab 2: im Filter („>1m“, „Lange“), im Listen-Widget auf Android und bei „Cloud nur für lange Aufnahmen (>1m) nutzen“. Ist diese Option an, gehen auch Aufnahmen zwischen 1 und 2 Minuten an den Online-Dienst.
+
 ## 1.3.1-Alpha1 (2027-01-02)
 
 ### Neu

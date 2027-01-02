@@ -92,8 +92,8 @@ class WidgetBarTest {
     fun `the filters of a widget go together`() {
         fun note(unread: Boolean, starred: Boolean, ms: Long?) = WidgetNote("a", "a", 0, ms, unread, starred)
         assertTrue(WidgetFilter().shows(note(unread = false, starred = false, ms = null)))
-        assertTrue(WidgetFilter(long = true).shows(note(unread = false, starred = false, ms = 120_000)))
-        assertFalse(WidgetFilter(long = true).shows(note(unread = false, starred = false, ms = 119_999)))
+        assertTrue(WidgetFilter(long = true).shows(note(unread = false, starred = false, ms = 60_000)))
+        assertFalse(WidgetFilter(long = true).shows(note(unread = false, starred = false, ms = 59_999)))
         assertFalse(WidgetFilter(long = true).shows(note(unread = true, starred = true, ms = null)))
         assertTrue(WidgetFilter(unread = true, starred = true).shows(note(unread = true, starred = true, ms = 1)))
         assertFalse(WidgetFilter(unread = true, starred = true).shows(note(unread = true, starred = false, ms = 1)))
