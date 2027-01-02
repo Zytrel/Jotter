@@ -91,7 +91,7 @@ static class AboutPage
                     {
                         Text = SettingsLayout.Heading(group.Title), FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = SettingsLayout.Res("SecondaryText"), Margin = new Thickness(0, 12, 0, 1)
                     });
-                foreach (var item in ReleaseNotes.ForWindows(group))
+                foreach (var item in ReleaseNotes.ForApp(group, ReleaseNotes.Windows))
                 {
                     var row = new DockPanel { Margin = new Thickness(0, 5, 0, 0) };
                     var dot = new System.Windows.Shapes.Ellipse { Width = 5, Height = 5, Fill = SettingsLayout.Res("Secondary"), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(2, 7, 11, 0) };

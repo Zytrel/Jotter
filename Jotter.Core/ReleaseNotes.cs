@@ -21,6 +21,9 @@ public sealed record ReleaseEntry(string Version, string? Date, IReadOnlyList<Re
 /// </summary>
 public static partial class ReleaseNotes
 {
+    /// <summary>The general order of the platforms, also in the files themselves and in the description of a release.</summary>
+    public const int Windows = 0, Linux = 1, Android = 2, Watch = 3;
+
     [GeneratedRegex(@"^##\s+(.+?)(?:\s+\((\d{4}-\d{2}-\d{2})\))?\s*$")]
     private static partial Regex Heading();
 
@@ -39,7 +42,8 @@ public static partial class ReleaseNotes
     }
 
     /// <summary>
-    /// The platforms an entry starts with, as "Windows and Android: …" or "Uhr: …": 0 Windows, 1 Android, 2 watch.
+    /// The platforms an entry starts with, as "Windows and Android: …" or "Uhr: …", by their place in the general order
+    /// (<see cref="Windows"/>, <see cref="Linux"/>, <see cref="Android"/>, <see cref="Watch"/>).
     /// Empty when it starts with none, which means it is about all of them.
     /// </summary>
     public static IReadOnlyList<int> Platforms(string item)
@@ -49,7 +53,7 @@ public static partial class ReleaseNotes
         var found = new List<int>();
         foreach (var name in item[..colon].Split([",", " and ", " und "], StringSplitOptions.TrimEntries))
         {
-            var platform = name switch { "Windows" => 0, "Android" => 1, "Watch" or "Uhr" or "Wear OS" => 2, _ => -1 };
+            var platform = name switch { "Windows" => Windows, "Linux" => Linux, "Android" => Android, "Watch" or "Uhr" or "Wear OS" => Watch, _ => -1 };
             if (platform < 0) return [];
             found.Add(platform);
         }
@@ -57,11 +61,11 @@ public static partial class ReleaseNotes
     }
 
     /// <summary>
-    /// The entries of a group as the Windows app lists them: those for all platforms, then Windows, Android, watch. An entry for
-    /// several platforms stands with the first of them in this order. Groups without a heading keep the order of the file.
+    /// The entries of a group as an app lists them: those for all platforms, then its own, then the others in the general order. An
+    /// entry for several platforms stands with the first of them in this order. Groups without a heading keep the order of the file.
     /// </summary>
-    public static IReadOnlyList<string> ForWindows(ReleaseGroup group) =>
-        group.Title == null ? group.Items : [.. group.Items.OrderBy(i => Platforms(i).DefaultIfEmpty(-1).Min())];
+    public static IReadOnlyList<string> ForApp(ReleaseGroup group, int own) =>
+        group.Title == null ? group.Items : [.. group.Items.OrderBy(i => Platforms(i) is { Count: > 0 } p ? p.Min(x => x == own ? -1 : x) : -2)];
 
     public static IReadOnlyList<ReleaseEntry> Parse(string markdown)
     {

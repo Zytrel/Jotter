@@ -33,12 +33,18 @@ jobs:
           dotnet-version: 10.0.x
 
       # FFmpeg backs the cross-platform audio tools; its tests skip themselves where it is missing (Windows).
-      - name: Install FFmpeg (Linux)
+      # The rest is for Jotter.Linux.Tests: a sound server without a sound card, and a keyring.
+      - name: Install FFmpeg, sound server and keyring (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg pulseaudio pulseaudio-utils gnome-keyring dbus
 
       - name: Test
         run: dotnet test Jotter.Tests -c Release
+
+      # Sound in and out, edits of recordings, keyring, trash: what only Linux has, tried on a real one.
+      - name: Test the Linux parts (Linux)
+        if: runner.os == 'Linux'
+        run: dotnet test Jotter.Linux.Tests -c Release
 
       # The real windows of the Windows app, opened and used by tests (see Jotter.App.Tests).
       - name: Test the windows (Windows)

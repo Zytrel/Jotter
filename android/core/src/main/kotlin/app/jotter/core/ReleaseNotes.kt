@@ -18,7 +18,8 @@ object ReleaseNotes {
     private val heading = Regex("""^##\s+(.+?)(?:\s+\((\d{4}-\d{2}-\d{2})\))?\s*$""")
 
     /**
-     * The platforms an entry starts with, as "Windows and Android: …" or "Uhr: …": 0 Windows, 1 Android, 2 watch.
+     * The platforms an entry starts with, as "Windows and Android: …" or "Uhr: …", by their place in the general order:
+     * 0 Windows, 1 Linux, 2 Android, 3 watch.
      * Empty when it starts with none, which means it is about all of them.
      */
     fun platforms(item: String): List<Int> {
@@ -26,21 +27,21 @@ object ReleaseNotes {
         return item.substringBefore(':').split(",", " and ", " und ").map {
             when (it.trim()) {
                 "Windows" -> 0
-                "Android" -> 1
-                "Watch", "Uhr", "Wear OS" -> 2
+                "Linux" -> 1
+                "Android" -> 2
+                "Watch", "Uhr", "Wear OS" -> 3
                 else -> return emptyList()
             }
         }
     }
 
     /**
-     * The entries of a group as the Android app lists them: those for all platforms, then Android, Windows, watch. An entry for
+     * The entries of a group as the Android app lists them: those for all platforms, then Android, Windows, Linux, watch. An entry for
      * several platforms stands with the first of them in this order. Groups without a heading keep the order of the file.
      */
     fun forAndroid(group: ReleaseGroup): List<String> {
         if (group.title == null) return group.items
-        val rank = mapOf(1 to 0, 0 to 1, 2 to 2)
-        return group.items.sortedBy { item -> platforms(item).minOfOrNull { rank.getValue(it) } ?: -1 }
+        return group.items.sortedBy { item -> platforms(item).minOfOrNull { if (it == 2) -1 else it } ?: -2 }
     }
 
     fun parse(markdown: String): List<ReleaseEntry> {
