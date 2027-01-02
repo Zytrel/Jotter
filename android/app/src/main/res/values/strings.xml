@@ -70,11 +70,11 @@
     <string name="titles_owed_key">Simple title for now: %1$s does not accept the saved API key. Enter it again in the settings, then the title follows.</string>
     <string name="speech_key_refused">%1$s does not accept the saved API key. Enter it again in the settings.</string>
     <string name="titles_owed_settings">Simple title for now: %1$s refuses every request, so the model or another setting is probably wrong. The title follows once you change it. %2$s</string>
-    <string name="cloud_titles_note_phone">A provider gets the text and suggests a title. Recordings under 2 minutes are then transcribed on the phone even while the app is in the background. Off: simple titles.</string>
+    <string name="cloud_titles_note_phone">A provider gets the text and suggests a title. Recordings under 1 minute are then transcribed on the phone even while the app is in the background. Off: simple titles.</string>
     <string name="cloud_titles_switch">Use Cloud for Titles</string>
     <string name="cloud_titles_note">A provider gets the text and suggests a title. Off: simple titles.</string>
-    <string name="cloud_long">Use Cloud for long recordings (&gt;2m) only</string>
-    <string name="cloud_long_note">Audio of 2 minutes or more goes to the provider. Shorter recordings are transcribed on this phone.</string>
+    <string name="cloud_long">Use Cloud for long recordings (&gt;1m) only</string>
+    <string name="cloud_long_note">Audio of 1 minute or more goes to the provider. Shorter recordings are transcribed on this phone.</string>
     <string name="cloud_long_no_key">No API key for %1$s yet. Until you add one, long recordings are transcribed on this phone too.</string>
     <string name="cloud_long_no_model">Short recordings wait until the speech model is downloaded.</string>
     <string name="decrease">Less</string>
@@ -402,7 +402,7 @@
     <string name="widget_filters_hint">Unread, starred and long recordings, for this widget only. In the header where they fit, otherwise in a row of their own.</string>
     <string name="widget_add_audio">Button to add audio</string>
     <string name="widget_add_audio_hint">Opens Jotter with the file selection.</string>
-    <string name="filter_long_short" translatable="false">&gt;2m</string>
+    <string name="filter_long_short" translatable="false">&gt;1m</string>
     <string name="widget_sample_1">Flowers for the balcony</string>
     <string name="widget_sample_2">Take the bike in for a check</string>
     <string name="widget_sample_3">Gift idea for grandma</string>
@@ -494,12 +494,12 @@
     <string name="way_phone_note">Private and without an account. Runs while the app is open. Downloads about 670 MB once.</string>
     <string name="way_cloud">Cloud only</string>
     <string name="way_cloud_note">All audio goes to the provider; needs an API key.</string>
-    <string name="way_long">On the phone, cloud from 2 minutes</string>
+    <string name="way_long">On the phone, cloud from 1 minute</string>
     <string name="way_none">Off</string>
     <string name="way_none_note">Record only.</string>
     <string name="filter_all">All</string>
     <string name="filter_long">Long</string>
-    <string name="long_only">Recordings of 2 minutes or more</string>
+    <string name="long_only">Recordings of 1 minute or more</string>
     <string name="transcribing">Transcribing…</string>
     <string name="transcription_failed">Transcription failed</string>
     <string name="try_again">Retry</string>

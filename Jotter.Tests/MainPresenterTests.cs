@@ -1144,6 +1144,7 @@ public class MainPresenterTests : IDisposable
         using var read = new ManualResetEventSlim();
         platform.Player.Reading = () => read.Wait(TimeSpan.FromSeconds(10));
         Note(Milk);
+        platform.Player.Length = TimeSpan.FromSeconds(59);
         var p = await StartAsync();
         try
         {
@@ -2364,7 +2365,7 @@ public class MainPresenterTests : IDisposable
     {
         using var cloud = WithCloud(online, longOnly: true);   // the switch alone sends nothing
         platform.Helper = () => Hears("Heard on this computer, word by word.");
-        Recorded("2026-11-01 0801", 119); Recorded("2026-11-01 0802", 120);
+        Recorded("2026-11-01 0801", 59); Recorded("2026-11-01 0802", 60);
         await StartAsync();
         Assert.Equal("Heard on this computer, word by word.", TextOf("2026-11-01 0801"));
         Assert.Equal(online ? cloud.Text : "Heard on this computer, word by word.", TextOf("2026-11-01 0802"));
@@ -2377,6 +2378,7 @@ public class MainPresenterTests : IDisposable
         const string longNote = "2026-11-02 0801 - Long talk", shortNote = "2026-11-02 0802 - Short word";
         WeakNote(longNote, "The long talk of Monday."); WeakNote(shortNote, "The short word of Monday.");
         platform.Player.Lengths[longNote] = TimeSpan.FromMinutes(5);
+        platform.Player.Lengths[shortNote] = TimeSpan.FromSeconds(30);
         platform.Helper = () => TurboHears(() => Task.FromResult("The much better text of Monday."));
         await StartAsync();
         Assert.Equal("The long talk of Monday.", Text(longNote));

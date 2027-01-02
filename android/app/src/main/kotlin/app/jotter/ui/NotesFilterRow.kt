@@ -67,7 +67,7 @@ import app.jotter.R
 import app.jotter.core.Panes
 
 /**
- * The row above the list: the search field, "Unread 3", the star (starred recordings only) and ">2m" (long ones only), as in
+ * The row above the list: the search field, "Unread 3", the star (starred recordings only) and ">1m" (long ones only), as in
  * the Windows app. Where that does not fit into the [listWidth] (see Panes.shortFilters) "Unread" is only its dot and the
  * number, and while typing the field takes the room of the filters that are off. In the modern look the field is bigger, and
  * the filters and the order stand below it as chips.
@@ -153,8 +153,8 @@ fun NotesFilterRow(
     }
 }
 
-/** The filter for recordings of two minutes or more ([app.jotter.core.NoteFilter.isLong]), the same in every language. */
-private const val LONG_LABEL = ">2m"
+/** The filter for recordings of one minute or more ([app.jotter.core.NoteFilter.isLong]), the same in every language. */
+private const val LONG_LABEL = ">1m"
 
 @Composable
 private fun SearchField(

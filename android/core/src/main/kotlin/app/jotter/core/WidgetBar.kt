@@ -121,7 +121,7 @@ data class WidgetBar(
         /** The button that adds audio, and what stands left and right in the row of the filters. */
         private const val ADD_AUDIO = 40f
         private const val ROW_EDGES = 12f
-        /** A filter: text size, the gap before it, its padding; dot and padding of "Unread"; the star; the letters of ">2m". */
+        /** A filter: text size, the gap before it, its padding; dot and padding of "Unread"; the star; the letters of ">1m". */
         private const val FILTER_SP = 12f
         private const val DIGIT_EM = 0.6f
         private const val GAP = 6

@@ -9,6 +9,6 @@ object NoteFilter {
     fun shows(unread: Boolean, starred: Boolean, open: Boolean, unreadOnly: Boolean, starredOnly: Boolean): Boolean =
         open || ((!unreadOnly || unread) && (!starredOnly || starred))
 
-    /** From two minutes on a recording counts as long (filter ">2m", "Long" in the modern look); one of unknown length does not. */
-    fun isLong(durationMs: Long?): Boolean = (durationMs ?: 0L) >= 120_000L
+    /** From one minute on a recording counts as long (filter ">1m", "Long" in the modern look); one of unknown length does not. */
+    fun isLong(durationMs: Long?): Boolean = (durationMs ?: 0L) >= 60_000L
 }

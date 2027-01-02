@@ -15,7 +15,7 @@ enum class SpeechRoute {
 }
 
 /**
- * What the settings send to cloud services, and to which ones. "Use Cloud for long recordings (>2m) only" ([longChosen]) belongs to
+ * What the settings send to cloud services, and to which ones. "Use Cloud for long recordings (>1m) only" ([longChosen]) belongs to
  * "On the phone": the long ones go to [provider], the others to the speech model. With "Cloud only" all of them go there.
  * [titlesChosen] is "Use Cloud for Titles". Jotter.Core CloudUse has the same rule (cases in testdata/shared/cloud-use.json).
  */

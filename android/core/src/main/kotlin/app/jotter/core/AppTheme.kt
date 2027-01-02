@@ -97,7 +97,7 @@ object Panes {
     private const val FILTERS_AROUND = 28 + 41 + 8 + 38 + 4 + 4
     /** A filter takes at least this much, for the finger. */
     private const val FILTER_MIN = 48f
-    /** The ">2m" filter without its text. */
+    /** The ">1m" filter without its text. */
     private const val LONG_AROUND = 20
 
     fun twoPanes(windowWidth: Int) = windowWidth >= TWO_PANES_FROM
@@ -107,7 +107,7 @@ object Panes {
 
     /**
      * Whether the row above a list of this width has too little room for the search field beside "Unread 12", the star and
-     * ">2m". "Unread" then shows only its dot and the number. The widths of the texts as they are drawn, so language, number
+     * ">1m". "Unread" then shows only its dot and the number. The widths of the texts as they are drawn, so language, number
      * and font size count: the [hint] in the search field, [unread] and [long].
      */
     fun shortFilters(listWidth: Float, hint: Float, unread: Float, long: Float) =

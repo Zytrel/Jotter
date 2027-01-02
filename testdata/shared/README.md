@@ -65,7 +65,7 @@ with nothing changed, `option` the option afterwards (`optionAgain` after the se
 ## cloud-use.json
 
 `goesOnline`: does the online service transcribe a recording of this length (`seconds`, `null` = unknown)? `online` is the
-transcription by the service, `longOnly` "Use Cloud for long recordings (>2m) only".
+transcription by the service, `longOnly` "Use Cloud for long recordings (>1m) only".
 
 ## updates.json
 
