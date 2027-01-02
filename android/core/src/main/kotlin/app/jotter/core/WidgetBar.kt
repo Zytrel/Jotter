@@ -109,7 +109,7 @@ data class WidgetBar(
         private const val HEADER_FIXED = 64f
         private const val FEATHER = 28f
         /** "Jotter" in the header with room to spare, at normal font size. */
-        private const val NAME = 80f
+        private const val NAME = 74f
         private const val TEXT_MARGIN = 8f
         /** The margins left and right of the running time. */
         private const val TIME_MARGINS = 14f

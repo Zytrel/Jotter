@@ -322,10 +322,6 @@ def start(look, theme, done=True):
 def feather():
     """The feather in the app (header, first start, empty list) and in both widgets on many backgrounds."""
     adb("cmd uimode night yes")
-    for look, theme in (("classic", "dark"), ("classic", "light"), ("modern", "dark"), ("modern", "light"), ("classic", "aurora"), ("classic", "sage"), ("classic", "ink")):
-        start(look, theme); shot(f"app-{look}-{theme}")
-    for theme in ("dark", "light"):
-        start("modern", theme, done=False); shot(f"welcome-{theme}")
     start("classic", "dark")
     adb(f"appwidget grantbind --package {APP} --user 0")
     def home(spec, name):
@@ -337,11 +333,8 @@ def feather():
     grid += ["list,8,720,395,160,system,gold,-,25"]
     adb("logcat -c", check=False)
     home(";".join(grid), "w-grid")
-    if tap("Aufnahme starten"): time.sleep(3); shot("w-recording"); tap("Aufnahme beenden"); time.sleep(3)
     adb("cmd uimode night no"); time.sleep(6); shot("w-grid-system-light")
     adb("cmd uimode night yes"); time.sleep(3)
-    adb(f"rm -rf {FOLDER}/*"); start("modern", "dark"); shot("empty-dark")
-    start("modern", "light"); shot("empty-light")
     print("CRASH", adb("logcat -d -b crash", check=False).decode(errors="replace")[:4000])
 
 

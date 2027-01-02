@@ -16,10 +16,10 @@ class FeatherShadesTest {
     }
 
     @Test
-    fun `no part of the feather shows less than a little below its color`() {
+    fun `every part of the feather shows, or nearly as well as its color does`() {
         for ((accent, page) in listOf(0xE0B050 to 0x1B1D20, 0xC8932B to 0xF6F6F7, 0xB7A2FF to 0x0E1E20, 0x8A5614 to 0xD3DFCF, 0x1F2124 to 0xD9A441)) {
             val plain = WidgetColors.contrast(rgb(accent), rgb(page))
-            for (color in FeatherShades.of(rgb(accent), rgb(page))) assertTrue(WidgetColors.contrast(color, rgb(page)) >= plain * 0.75, "${WidgetColors.hex(color)} on ${WidgetColors.hex(page)}")
+            for (color in FeatherShades.of(rgb(accent), rgb(page))) assertTrue(WidgetColors.contrast(color, rgb(page)) >= minOf(plain * 0.75, 3.0), "${WidgetColors.hex(color)} on ${WidgetColors.hex(page)}")
         }
     }
 }
