@@ -87,7 +87,7 @@ data class ListWidgetOptions(
     val own: AppColors? = null,
     /** The corners in dp, up to [LIST_CORNERS_MAX]; [DEFAULT_CORNERS] for the ones the system gives widgets. */
     val corners: Int = DEFAULT_CORNERS,
-    /** The filters "Unread", star and ">2m" ([WidgetStore.filter] says which are on). */
+    /** The filters "Unread", star and ">1m" ([WidgetStore.filter] says which are on). */
     val filters: Boolean = false,
     /** The button that adds audio files. */
     val addAudio: Boolean = false,

@@ -1,14 +1,14 @@
 namespace Jotter.Core;
 
 /// <summary>
-/// Which recordings an online service transcribes: all, none, or with "Use Cloud for long recordings (>2m) only" the long ones,
+/// Which recordings an online service transcribes: all, none, or with "Use Cloud for long recordings (>1m) only" the long ones,
 /// while the model on the device does the others. Same rule as in the Android app (CloudUse.kt); the cases are in
 /// testdata/shared/cloud-use.json.
 /// </summary>
 public static class CloudUse
 {
-    /// <summary>From this length on, inclusive, a recording counts as long; the filter ">2m" uses the same limit.</summary>
-    public static readonly TimeSpan Long = TimeSpan.FromMinutes(2);
+    /// <summary>From this length on, inclusive, a recording counts as long; the filter ">1m" uses the same limit.</summary>
+    public static readonly TimeSpan Long = TimeSpan.FromMinutes(1);
 
     /// <summary>A recording of unknown length does not count as long: its audio stays on the device.</summary>
     public static bool IsLong(TimeSpan? length) => length >= Long;

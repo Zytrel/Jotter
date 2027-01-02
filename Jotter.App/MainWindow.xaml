@@ -281,7 +281,7 @@
       </Setter>
     </Style>
 
-    <!-- Filter pill in the list header ("Unread 3", ">2m"): outlined, gold outline while on. -->
+    <!-- Filter pill in the list header ("Unread 3", ">1m"): outlined, gold outline while on. -->
     <Style x:Key="PillToggle" TargetType="ToggleButton">
       <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
       <Setter Property="Cursor" Value="Hand"/>
@@ -702,7 +702,7 @@
               <ToggleButton x:Name="StarredChip" Style="{StaticResource FilterChip}" IsChecked="{Binding IsChecked, ElementName=StarFilter}" Click="Chip_Click"/>
               <ToggleButton x:Name="LongChip" Style="{StaticResource FilterChip}" IsChecked="{Binding IsChecked, ElementName=LongFilter}" Click="Chip_Click"/>
             </WrapPanel>
-            <ToggleButton x:Name="LongFilter" DockPanel.Dock="Right" Style="{StaticResource PillToggle}" Visibility="{DynamicResource ClassicOnly}" Margin="6,0,0,0" Content="&gt;2m" Click="ListFilter_Click"/>
+            <ToggleButton x:Name="LongFilter" DockPanel.Dock="Right" Style="{StaticResource PillToggle}" Visibility="{DynamicResource ClassicOnly}" Margin="6,0,0,0" Content="&gt;1m" Click="ListFilter_Click"/>
             <ToggleButton x:Name="StarFilter" DockPanel.Dock="Right" Style="{StaticResource StarToggle}" Visibility="{DynamicResource ClassicOnly}" Margin="6,0,0,0" Click="ListFilter_Click"/>
             <ToggleButton x:Name="UnreadFilter" DockPanel.Dock="Right" Style="{StaticResource PillToggle}" Visibility="{DynamicResource ClassicOnly}" Margin="8,0,0,0" Click="ListFilter_Click">
               <StackPanel Orientation="Horizontal">

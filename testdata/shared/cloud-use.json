@@ -5,8 +5,8 @@
     { "online": true, "longOnly": false, "seconds": null, "expect": true },
     { "case": "the option decides alone", "online": false, "longOnly": true, "seconds": 600, "expect": true },
     { "online": true, "longOnly": true, "seconds": 5, "expect": false },
-    { "case": "2:00 counts as long, like in the filter", "online": false, "longOnly": true, "seconds": 120, "expect": true },
-    { "online": true, "longOnly": true, "seconds": 119.99, "expect": false },
+    { "case": "1:00 counts as long, like in the filter", "online": false, "longOnly": true, "seconds": 60, "expect": true },
+    { "online": true, "longOnly": true, "seconds": 59.99, "expect": false },
     { "case": "unknown length: the audio stays on the device", "online": true, "longOnly": true, "seconds": null, "expect": false }
   ]
 }

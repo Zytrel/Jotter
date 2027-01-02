@@ -234,7 +234,7 @@ public class ApiSettings
     public bool TranscribeEnabled { get; set; }
     public string TranscribeProvider { get; set; } = "groq";
     /// <summary>
-    /// The switch "Use Cloud for long recordings (>2m) only": <see cref="TranscribeProvider"/> gets the recordings from 2 minutes on
+    /// The switch "Use Cloud for long recordings (>1m) only": <see cref="TranscribeProvider"/> gets the recordings from 1 minute on
     /// and the local model does the others. Kept while <see cref="TranscribeEnabled"/> is off, but it only counts while that is on:
     /// ask <see cref="SendsLongOnly"/>. Off by default.
     /// </summary>

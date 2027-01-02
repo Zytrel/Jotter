@@ -19,8 +19,8 @@ class CloudUseTest {
         assertFalse(SpeechRoute.Phone.canStart(visible = true, cloudOnly = true, early = true))   // the open app does it, after the audio edits
         assertFalse(SpeechRoute.Wait.canStart(visible = false, cloudOnly = true, early = true))
         val s = use(SpeechWay.Phone, titles = true)
-        assertTrue(s.early(119_999))
-        assertFalse(s.early(120_000) || s.early(null) || s.early(0))
+        assertTrue(s.early(59_999))
+        assertFalse(s.early(60_000) || s.early(null) || s.early(0))
         assertFalse(use(SpeechWay.Phone).early(5_000))
         assertFalse(use(SpeechWay.Cloud, titles = true).early(5_000))
         assertFalse(use(SpeechWay.None, titles = true).early(5_000))
@@ -42,8 +42,8 @@ class CloudUseTest {
     @Test fun theLengthDecidesWhereARecordingGoes() {
         val s = use(SpeechWay.Phone, long = true)
         assertTrue(s.cloudSpeech && s.phoneSpeech)
-        assertEquals(SpeechRoute.Cloud, s.route(120_000, cloudReady = true, phoneReady = true))
-        assertEquals(SpeechRoute.Phone, s.route(119_999, cloudReady = true, phoneReady = true))
+        assertEquals(SpeechRoute.Cloud, s.route(60_000, cloudReady = true, phoneReady = true))
+        assertEquals(SpeechRoute.Phone, s.route(59_999, cloudReady = true, phoneReady = true))
         assertEquals(SpeechRoute.Phone, s.route(null, cloudReady = true, phoneReady = true))
         // Without a key the long one stays on the phone; without the model the short one waits and is never sent.
         assertEquals(SpeechRoute.Phone, s.route(600_000, cloudReady = false, phoneReady = true))

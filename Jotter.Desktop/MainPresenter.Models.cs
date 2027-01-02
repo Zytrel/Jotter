@@ -279,7 +279,7 @@ public sealed partial class MainPresenter
         s.Llm = onlineOnly && !ProcessingActive ? null : llmCache;   // in the tray as "inactive" no model runs on this PC
         var api = settings.Api;
         Log.Info(localSpeech ? $"Transcription backend: local {modelId} on {device}"
-            : api.SendsLongOnly ? $"Transcription backend: local {modelId} on {device}; recordings of 2 minutes or more online ({api.TranscribeProvider}, fallback mode {settings.FallbackMode})"
+            : api.SendsLongOnly ? $"Transcription backend: local {modelId} on {device}; recordings of 1 minute or more online ({api.TranscribeProvider}, fallback mode {settings.FallbackMode})"
             : api.TranscribeEnabled ? $"Transcription backend: online ({api.TranscribeProvider}); local {modelId} on {device} is used only as fallback (mode {settings.FallbackMode})" : $"Transcription backend: local {modelId} on {device}");
         var policy = new FallbackPolicy(settings.FallbackMode switch
         {

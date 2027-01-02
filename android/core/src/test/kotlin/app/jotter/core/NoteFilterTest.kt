@@ -27,9 +27,9 @@ class NoteFilterTest {
     }
 
     @Test
-    fun `long begins at two minutes`() {
-        assertTrue(NoteFilter.isLong(120_000))
-        assertFalse(NoteFilter.isLong(119_999))
+    fun `long begins at one minute`() {
+        assertTrue(NoteFilter.isLong(60_000))
+        assertFalse(NoteFilter.isLong(59_999))
         assertFalse(NoteFilter.isLong(null))
     }
 
