@@ -336,7 +336,7 @@ public sealed partial class MainPresenter
             var fb = new FallbackText(cloudTitles, tasks, localTitles, s.Llm, w => { simpleTitle = true; CloudFailed(true); Warn(w); }, policy);
             titles = fb; corrector = fb;
         }
-        var edits = settings.NormalizeAudio || settings.TrimSilence || settings.DeclickAudio || settings.DenoiseAudio;
+        var edits = EditsAudio;
         s.Proc = new NoteProcessor(platform.CreateAudioTools(settings.DeclickAudio && !finishLater, settings.DenoiseAudio && !finishLater), transcriber, titles, corrector, Report, OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, settings.Folder))
             {
                 Normalize = settings.NormalizeAudio && !finishLater, Trim = settings.TrimSilence && !finishLater, Stars = stars,

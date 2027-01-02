@@ -21,6 +21,9 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 - Android: Eine neue Aufnahme, während die App im Hintergrund ist, geht nicht mehr unfertig zu Drive, wenn eine ältere noch auf ihren Titel wartet.
 - Android: Leerzeichen und unsichtbare Zeichen, die mit einem API-Schlüssel eingefügt wurden, fallen beim Speichern weg, und einen Schlüssel, den ein Dienst nicht annimmt, meldet die App in klaren Worten.
+- Windows: Eine Aufnahme, die das Handy ohne Audioverarbeitung transkribiert hat, bekommt wieder die Verarbeitung, die in Windows eingeschaltet ist. Text und Titel bleiben. Aufnahmen der letzten 7 Tage werden nachgeholt.
+- Android: Eine Aufnahme, bei der Windows das Rauschen entfernt hat, gilt auch auf dem Handy als verarbeitet.
+- Android: Die hervorgehobene Stelle passt wieder, nachdem eine Aufnahme zugeschnitten wurde.
 
 ## 1.3.0-Alpha2 (2027-01-01)
 

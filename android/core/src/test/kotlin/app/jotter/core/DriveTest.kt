@@ -77,11 +77,12 @@ class DriveTest {
             s.enqueue(MockResponse().setBody("""{"files":[
                 {"id":"1","name":"a.m4a","mimeType":"audio/mp4","size":"3","sha256Checksum":"$sha","properties":{"jotterAudio":"NT:${sha.uppercase()}","jotterOrigin":"${origin.lowercase()}"}},
                 {"id":"2","name":"b.m4a","mimeType":"audio/mp4","size":"3","sha256Checksum":"$sha","properties":{"jotterAudio":"NT:${"00".repeat(32)}","jotterOrigin":"$origin"}},
-                {"id":"3","name":"c.m4a","mimeType":"audio/mp4","size":"3","sha256Checksum":"$sha","properties":{"jotterAudio":"N:${sha.uppercase()}","jotterOrigin":"not a digest"}}
+                {"id":"3","name":"c.m4a","mimeType":"audio/mp4","size":"3","sha256Checksum":"$sha","properties":{"jotterAudio":"N:${sha.uppercase()}","jotterOrigin":"not a digest"}},
+                {"id":"4","name":"d.m4a","mimeType":"audio/mp4","size":"3","sha256Checksum":"$sha","properties":{"jotterAudio":"NTDR:${sha.uppercase()}"}}
             ]}"""))
             val files = DriveApi({ "t" }, s.url("/").toString().trimEnd('/')).list("FOLD")
-            assertEquals(listOf("NT", "", "N"), files.map { it.audioMark })
-            assertEquals(listOf(origin, "", ""), files.map { it.audioOrigin })   // the mark of "b" belongs to other content
+            assertEquals(listOf("NT", "", "N", "NTDR"), files.map { it.audioMark })
+            assertEquals(listOf(origin, "", "", ""), files.map { it.audioOrigin })   // the mark of "b" belongs to other content
         }
     }
 

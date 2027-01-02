@@ -335,6 +335,56 @@ public class DriveSyncTests : IDisposable
         Assert.False((await Sync(d).SyncAsync()).Changed);
     }
 
+    [Fact] public async Task New_recordings_without_audio_edits_are_named_but_not_those_of_the_first_sync()
+    {
+        var d = new FakeDrive();
+        var named = new List<string>();
+        DriveSync Naming(bool otherFolder = false) => new(d, "folder", dir, stateDir) { Unedited = p => named.Add(Path.GetFileName(p)), FolderChanged = otherFolder };
+        void Put(string name, Func<DriveFile, DriveFile>? with = null)
+        {
+            var id = d.Add(name, "audio of " + name);
+            if (with != null) d.Items[id] = d.Items[id] with { Meta = with(d.Items[id].Meta) };
+        }
+        Put("a.m4a"); Put("b.m4a");
+        var downloads = 0;
+        d.DuringDownload = () => { if (++downloads == 2) throw new IOException("connection lost"); };
+        await Assert.ThrowsAsync<IOException>(() => Naming().SyncAsync());
+        d.DuringDownload = null;
+        await Naming().SyncAsync();   // still the first one, it had not gone through
+        Assert.Empty(named);
+
+        Put("raw.m4a"); d.Add("raw.txt", "text", "text/plain");
+        Put("edited.m4a", f => f with { AudioMark = "N:" + f.Sha256 });
+        Put("restored.m4a", f => f with { OriginRevision = "rev", OriginRevisionFor = f.Sha256 });
+        await Naming().SyncAsync();
+        Assert.Equal(["raw.m4a"], named);
+        await Naming().SyncAsync();
+        Assert.Single(named);
+
+        File.Delete(Path.Combine(dir, "raw.m4a"));
+        await Naming(otherFolder: true).SyncAsync();   // it comes again, and is nothing new
+        Assert.True(File.Exists(Path.Combine(dir, "raw.m4a")));
+        Assert.Single(named);
+    }
+
+    [Fact] public async Task Recordings_that_came_down_before_are_named_once_if_they_are_of_the_last_days()
+    {
+        var d = new FakeDrive();
+        d.Add("recent.m4a", "one");
+        var old = d.Add("old.m4a", "two");
+        d.Items[old] = d.Items[old] with { Meta = d.Items[old].Meta with { Created = new DateTime(2026, 11, 20, 0, 0, 0, DateTimeKind.Utc) } };
+        await Sync(d).SyncAsync();
+        // The state as the version before this one wrote it.
+        var file = Assert.Single(Directory.GetFiles(stateDir));
+        var state = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file))!.AsObject();
+        state.Remove("Filling"); state.Remove("LookedForUnedited");
+        File.WriteAllText(file, state.ToJsonString());
+        var named = new List<string>();
+        for (var i = 0; i < 2; i++)
+            await new DriveSync(d, "folder", dir, stateDir) { Unedited = p => named.Add(Path.GetFileName(p)), UtcNow = () => new DateTime(2026, 12, 5, 0, 0, 0, DateTimeKind.Utc) }.SyncAsync();
+        Assert.Equal(["recent.m4a"], named);
+    }
+
     [Fact] public async Task A_recording_that_was_held_back_goes_up_as_it_is_when_the_run_did_not_finish_it()
     {
         var d = new FakeDrive();

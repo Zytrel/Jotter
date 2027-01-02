@@ -5,6 +5,7 @@ namespace Jotter.Core;
 /// <summary>
 /// New recordings that an online service transcribed while Jotter was in the tray without processing anything on this PC
 /// ("Stay active in the tray" off): their audio edits, and a title by the local AI model, are still to do when Jotter is opened.
+/// Also recordings that came from Drive as they were recorded: the phone may have made title and transcript without editing the audio.
 /// A recording is found by name, or after a rename by its size and time if unambiguous. When its audio is not the
 /// same any more (edited by hand, restored, replaced by another device), nothing is left to do for it.
 /// </summary>
@@ -86,6 +87,14 @@ public sealed class LaterWork(string? file = null)
             Known.Add(new(dir, f.Length, f.LastWriteTimeUtc.Ticks, edits, simpleTitle ? name : null, f.Name));
             Save();
         }
+    }
+
+    /// <summary>The run is about to handle this recording like any new one, with its audio edits: nothing is left for later.</summary>
+    public void Drop(string audioPath)
+    {
+        var dir = Path.GetDirectoryName(Path.GetFullPath(audioPath))!;
+        lock (gate)
+            if (Known.RemoveAll(e => e.FileName != null && FileNames.Same(e.FileName, Path.GetFileName(audioPath)) && FileNames.Same(e.Folder, dir)) > 0) Save();
     }
 
     public bool Any(string folder)

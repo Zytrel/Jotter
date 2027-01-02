@@ -240,6 +240,30 @@ public class MainPresenterTests : IDisposable
                 changed = true;
             }
         }
+        /// <summary>The phone puts a file up; <paramref name="audioMark"/> is what it did to the audio (letters), null for nothing.</summary>
+        public void PutByPhone(string name, string content, string? audioMark = null)
+        {
+            var data = System.Text.Encoding.UTF8.GetBytes(content);
+            var sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data));
+            lock (files)
+            {
+                var id = "phone" + (files.Count + 1);
+                var file = new System.Text.Json.Nodes.JsonObject
+                {
+                    ["id"] = id, ["name"] = name, ["size"] = data.Length.ToString(), ["sha256Checksum"] = sha.ToLowerInvariant(),
+                    ["md5Checksum"] = Convert.ToHexString(System.Security.Cryptography.MD5.HashData(data)).ToLowerInvariant(),
+                    ["createdTime"] = "2026-12-25T10:00:00Z", ["modifiedTime"] = "2026-12-25T10:00:00Z",
+                };
+                if (audioMark != null) file["properties"] = new System.Text.Json.Nodes.JsonObject { [AudioEditHistory.Property] = audioMark + ":" + sha };
+                files[id] = file; contents[id] = data;
+                changed = true;
+            }
+        }
+        readonly Dictionary<string, byte[]> contents = new();
+        public void Rename(string name, string to) { lock (files) { files.Values.Single(f => (string)f["name"]! == name)["name"] = to; changed = true; } }
+        /// <summary>What Drive has under this name now.</summary>
+        public string Content(string name) { lock (files) return System.Text.Encoding.UTF8.GetString(contents[files.Single(f => (string)f.Value["name"]! == name).Key]); }
+
         bool changed;   // told once by the feed of changes
 
         public string[] Uploaded { get { lock (files) return uploaded.ToArray(); } }
@@ -253,6 +277,7 @@ public class MainPresenterTests : IDisposable
                 var id = url.AbsolutePath.Split('/')[^1];
                 if (r.Method == HttpMethod.Get)
                 {
+                    if (url.Query.Contains("alt=media")) return new(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(contents[id]) };
                     if (files.TryGetValue(id, out var one)) return Json(one.ToJsonString());
                     var news = "";
                     if (changed && url.AbsolutePath.EndsWith("/changes")) { changed = false; news = """{"fileId":"x"}"""; }
@@ -268,7 +293,7 @@ public class MainPresenterTests : IDisposable
                     file["sha256Checksum"] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(body)).ToLowerInvariant();
                     file["createdTime"] ??= "2026-12-25T10:00:00Z";
                     file["modifiedTime"] = DateTime.UtcNow.ToString("o");
-                    files[(string)file["id"]!] = file;
+                    files[(string)file["id"]!] = file; contents[(string)file["id"]!] = body;
                     uploaded.Add((string)file["name"]!);
                     return Json(file.ToJsonString());
                 }
@@ -2398,6 +2423,73 @@ public class MainPresenterTests : IDisposable
         Assert.Single(edited);          // once
         Assert.Equal(1, cloud.Requests);   // and never transcribed again
         Assert.Equal(0, platform.HelperStarts);
+    });
+
+    /// <summary>Jotter is open with Drive on, the first sync is over, and the audio edits are switched on.</summary>
+    async Task<(MainPresenter P, TakingDrive Drive, List<string> Edited)> WithPhoneAsync()
+    {
+        WithDrive();
+        var taking = new TakingDrive();
+        var http = new HttpClient(taking);
+        drive = (_, history) => new DriveClient(_ => Task.FromResult("token"), http) { AudioHistory = history };
+        settings.AutoTranscribe = true; settings.NormalizeAudio = true; settings.BackupOriginals = true;
+        var edited = new List<string>();
+        platform.Normalizing = path => { edited.Add(Path.GetFileNameWithoutExtension(path)); File.AppendAllText(path, ", louder"); };
+        platform.Helper = () => Hears("Heard on this computer, word by word.");
+        taking.PutByPhone("2026-11-20 0801 - From before.m4a", "old audio"); taking.PutByPhone("2026-11-20 0801 - From before.txt", "Old text.");
+        var p = await StartAsync();
+        await TestUi.Until(() => Files().Length == 2 && !view.DriveBusy, "the first sync is over");
+        return (p, taking, edited);
+    }
+
+    [Fact] public void A_note_the_phone_finished_without_audio_processing_gets_it_here_and_keeps_its_text() => ui.Run(async () =>
+    {
+        var (p, taking, edited) = await WithPhoneAsync();
+        const string note = "2026-11-21 0801 - From the phone", done = "2026-11-21 0802 - Processed there";
+        taking.PutByPhone(note + ".m4a", "phone audio"); taking.PutByPhone(note + ".txt", "The text of the phone.");
+        taking.PutByPhone(done + ".m4a", "even audio", "N"); taking.PutByPhone(done + ".txt", "Another text.");
+        await p.ScanAndProcessAsync();
+        Assert.Equal([note], edited);   // not what the phone processed itself, and not the collection the first sync brought
+        Assert.Equal("phone audio, louder", taking.Content(note + ".m4a"));
+        Assert.Equal("phone audio", File.ReadAllText(Path.Combine(folder, "Backup", note + ".m4a")));
+        Assert.Equal("The text of the phone.", Text(note));
+        Assert.Equal("The text of the phone.", taking.Content(note + ".txt"));
+        await p.ScanAndProcessAsync();
+        Assert.Single(edited);
+        Assert.Equal(0, platform.HelperStarts);
+    });
+
+    [Fact] public void A_raw_recording_of_the_phone_is_processed_once_also_when_there_was_nothing_to_change() => ui.Run(async () =>
+    {
+        var (p, taking, edited) = await WithPhoneAsync();
+        platform.Normalizing = path => edited.Add(Path.GetFileNameWithoutExtension(path));
+        taking.PutByPhone("2026-11-22 0801.m4a", "phone audio");
+        await p.ScanAndProcessAsync();
+        Assert.Equal(["2026-11-22 0801"], edited);   // before its transcript, like any new recording
+        Assert.Equal("Heard on this computer, word by word.", TextOf("2026-11-22 0801"));
+        await p.ScanAndProcessAsync();
+        Assert.Single(edited);
+        Assert.False(File.Exists(Path.Combine(data, "later.json")));
+    });
+
+    [Fact] public void A_recording_that_came_raw_while_hidden_and_was_finished_by_the_phone_is_processed_when_Jotter_opens() => ui.Run(async () =>
+    {
+        settings.CloseAction = "tray";
+        var (p, taking, edited) = await WithPhoneAsync();
+        Assert.False(await p.ClosingAsync());
+        await TrayIsIdle();
+        taking.PutByPhone("2026-11-23 0801.m4a", "phone audio");
+        await p.ScanAndProcessAsync();
+        await TestUi.Until(() => File.Exists(Path.Combine(folder, "2026-11-23 0801.m4a")) && !view.DriveBusy, "the raw recording is here");
+        const string note = "2026-11-23 0801 - Named by the phone";
+        taking.Rename("2026-11-23 0801.m4a", note + ".m4a"); taking.PutByPhone(note + ".txt", "The text of the phone.");
+        await p.ScanAndProcessAsync();
+        await TestUi.Until(() => File.Exists(Path.Combine(folder, note + ".txt")) && !view.DriveBusy, "the phone has finished it");
+        Assert.Empty(edited);
+        p.ShowFromTray();
+        await TestUi.Until(() => edited.Count > 0 && !view.StripIsOpen() && !view.DriveBusy, "the audio edits are made up for");
+        Assert.Equal([note], edited);
+        Assert.Equal("The text of the phone.", Text(note));
     });
 
     [Fact] public void Audio_that_changed_since_gets_no_edits_later() => ui.Run(async () =>

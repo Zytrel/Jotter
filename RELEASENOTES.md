@@ -21,6 +21,9 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 - Android: a new recording made while the app is in the background no longer goes to Drive unfinished when an older one still waits for its title.
 - Android: blanks and invisible characters pasted along with an API key are left out when it is saved, and a key that a service does not accept is said in plain words.
+- Windows: a recording that the phone transcribed without audio processing gets the processing that is switched on in Windows again. Text and title stay. Recordings of the last 7 days are made up for.
+- Android: a recording whose noise was removed in Windows counts as processed on the phone, too.
+- Android: the highlighted passage fits again after a recording was trimmed.
 
 ## 1.3.0-Alpha2 (2027-01-01)
 
