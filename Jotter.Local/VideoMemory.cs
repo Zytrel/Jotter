@@ -2,13 +2,16 @@ using System.Runtime.InteropServices;
 
 namespace Jotter.Local;
 
-/// <summary>Video memory in use by all programs, from the Windows performance counters (what Task Manager shows).</summary>
+/// <summary>Video memory in use by all programs, on Windows from the performance counters (what Task Manager shows).</summary>
 public static class VideoMemory
 {
+    /// <summary>How it is read on a system other than Windows; set once at the start, in Jotter and in the helper.</summary>
+    public static Func<long?>? OtherSystem { get; set; }
+
     /// <summary>MB in use on the busiest graphics adapter; null where it cannot be read.</summary>
     public static long? UsedMb()
     {
-        if (!OperatingSystem.IsWindows()) return null;
+        if (!OperatingSystem.IsWindows()) return OtherSystem?.Invoke();
         IntPtr query = IntPtr.Zero, buffer = IntPtr.Zero;
         try
         {

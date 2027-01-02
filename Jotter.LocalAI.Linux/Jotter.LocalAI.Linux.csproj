@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The helper process for the local models on Linux, the twin of Jotter.LocalAI (Windows), whose name and place must not change.
+    The program is called Jotter.LocalAI here, too, and lies next to Jotter.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>Jotter.LocalAI</AssemblyName>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyTitle>Jotter Local AI</AssemblyTitle>
+    <Product>Jotter</Product>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Jotter.Local\Jotter.Local.csproj" />
+    <ProjectReference Include="..\Jotter.Linux\Jotter.Linux.csproj" />
+    <PackageReference Include="LLamaSharp.Backend.Cpu" Version="0.25.0" ExcludeAssets="all" GeneratePathProperty="true" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Every CPU variant in a folder of its own; LlamaCpuBackend loads the one this CPU supports. -->
+    <None Include="$(PkgLLamaSharp_Backend_Cpu)\runtimes\linux-x64\native\**\lib*.so" Exclude="$(PkgLLamaSharp_Backend_Cpu)\runtimes\linux-x64\native\**\libmtmd.so"
+          Link="llama-cpu\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+</Project>

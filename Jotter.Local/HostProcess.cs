@@ -13,7 +13,7 @@ namespace Jotter.Local;
 public sealed class HostProcess : IHostLink
 {
     /// <summary>The helper's file name, next to Jotter's.</summary>
-    public const string Program = "Jotter.LocalAI.exe";
+    public static string Program => OperatingSystem.IsWindows() ? "Jotter.LocalAI.exe" : "Jotter.LocalAI";
     public const string Argument = "--model-host";
     const string CpuOnly = "--cpu-only";
 
