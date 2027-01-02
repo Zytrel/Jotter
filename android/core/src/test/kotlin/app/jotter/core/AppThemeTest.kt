@@ -99,7 +99,7 @@ class PanesTest {
 
     @Test
     fun `the filter row shortens where its texts do not fit side by side`() {
-        // "Suchen", "Ungelesen 12" and ">2m" at normal font size
+        // "Suchen", "Ungelesen 12" and ">1m" at normal font size
         fun short(listWidth: Float, fontScale: Float = 1f) = Panes.shortFilters(listWidth, 47f * fontScale, 84f * fontScale, 27f * fontScale)
         assertFalse(short(412f))
         assertFalse(short(360f))

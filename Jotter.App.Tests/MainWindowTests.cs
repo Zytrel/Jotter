@@ -436,7 +436,7 @@ public class MainWindowTests(WpfApp app)
         double Left(UIElement e) => e.TranslatePoint(new Point(), w).X;
         Assert.True(Left(w.StarFilter) < Left(w.LongFilter) && Left(w.LongFilter) < Left(w.AddAudioBtn));
         await Ui.Until(() => NoteRows.Durations.ContainsKey(Dentist) && NoteRows.Durations.ContainsKey(Milk), "the lengths are read");
-        NoteRows.Durations[Dentist] = TimeSpan.FromMinutes(2);
+        NoteRows.Durations[Dentist] = TimeSpan.FromMinutes(1);
         Ui.Click(w.LongFilter);
         Assert.True(w.LongFilter.IsChecked);
         Assert.Equal([Dentist], s.Listed());
@@ -815,7 +815,7 @@ public class MainWindowTests(WpfApp app)
         Ui.Click(w.StarredChip);
         Assert.Equal([Milk], s.Listed());
         Assert.False(w.AllChip.IsChecked);
-        NoteRows.Durations[Milk] = TimeSpan.FromSeconds(119);
+        NoteRows.Durations[Milk] = TimeSpan.FromSeconds(59);
         Ui.Click(w.LongChip);
         Assert.Empty(s.Listed());
         Ui.Click(w.AllChip);
