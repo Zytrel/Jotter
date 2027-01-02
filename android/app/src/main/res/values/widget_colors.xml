@@ -10,4 +10,8 @@
     <color name="widget_on_red">#FFFFFF</color>
     <color name="widget_gold_on_dark">#E0B050</color>
     <color name="widget_red_on_dark">#F0564C</color>
+    <!-- The feather in the preview of the home screen, see FeatherShades. -->
+    <color name="feather_top">#CFA044</color>
+    <color name="feather_middle">#C8932B</color>
+    <color name="feather_bottom">#745519</color>
 </resources>

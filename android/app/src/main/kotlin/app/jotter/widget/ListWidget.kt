@@ -196,7 +196,7 @@ class ListWidgetProvider : AppWidgetProvider() {
             views.setImageViewResource(android.R.id.background, Widgets.panel(options.corners))
             skin.tint(views, android.R.id.background) { it.bg }
             views.setInt(android.R.id.background, "setImageAlpha", Widgets.alpha(options.transparency))
-            skin.tint(views, R.id.widget_feather) { it.gold }
+            skin.feather(views, R.id.widget_feather, R.drawable.ic_feather, sizeDp = 28)
             skin.text(views, R.id.widget_name) { it.ink }
             skin.text(views, R.id.widget_empty_text) { it.muted }
             skin.text(views, R.id.widget_show_all) { it.ink }

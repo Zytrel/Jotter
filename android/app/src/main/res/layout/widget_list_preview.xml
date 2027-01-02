@@ -26,11 +26,10 @@
             android:paddingEnd="6dp">
 
             <ImageView
-                android:layout_width="22dp"
-                android:layout_height="22dp"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
                 android:importantForAccessibility="no"
-                android:src="@drawable/ic_stat_feather"
-                android:tint="@color/widget_gold" />
+                android:src="@drawable/ic_feather" />
 
             <TextView
                 android:layout_width="0dp"
