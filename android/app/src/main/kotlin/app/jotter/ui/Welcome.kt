@@ -24,7 +24,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.jotter.MainViewModel
@@ -56,7 +55,7 @@ fun WelcomeScreen(state: UiState, vm: MainViewModel, onDone: (cloud: Boolean) ->
     }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 40.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Icon(painterResource(R.drawable.ic_stat_feather), null, Modifier.size(96.dp).align(Alignment.CenterHorizontally), tint = Secondary)
+            Feather(96.dp, Modifier.align(Alignment.CenterHorizontally))
             Text(stringResource(R.string.welcome_title), style = MaterialTheme.typography.headlineMedium)
             Text(stringResource(R.string.welcome_question), color = MaterialTheme.colorScheme.onSurfaceVariant)
             Group {

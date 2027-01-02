@@ -30,8 +30,7 @@
             android:layout_height="16dp"
             android:layout_gravity="top|start"
             android:importantForAccessibility="no"
-            android:src="@drawable/ic_stat_feather"
-            android:tint="@color/widget_gold" />
+            android:src="@drawable/ic_feather" />
 
         <ImageView
             android:id="@+id/widget_button"

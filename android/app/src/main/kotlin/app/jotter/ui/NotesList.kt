@@ -150,7 +150,7 @@ fun NotesTopBar(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (feather || modern) {
-                    Icon(painterResource(R.drawable.ic_stat_feather), null, Modifier.size(if (modern) 28.dp else 26.dp), tint = Secondary)
+                    Feather(if (modern) 28.dp else 26.dp)
                     Spacer(Modifier.size(10.dp))
                 }
                 if (modern) Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall, maxLines = 1)
@@ -425,7 +425,7 @@ private fun EmptyList(state: UiState, loading: Boolean, unreadOnly: Boolean, sta
         if (modern) Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 72.dp) else Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
         horizontalAlignment = if (modern) Alignment.CenterHorizontally else Alignment.Start,
     ) {
-        if (modern && !loading) Icon(painterResource(R.drawable.ic_stat_feather), null, Modifier.padding(bottom = 16.dp).size(64.dp), tint = Secondary)
+        if (modern && !loading) Feather(64.dp, Modifier.padding(bottom = 16.dp))
         Text(
             stringResource(
                 when {

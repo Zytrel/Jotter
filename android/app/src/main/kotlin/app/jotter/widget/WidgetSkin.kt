@@ -2,6 +2,7 @@ package app.jotter.widget
 
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.drawable.Icon
 import android.os.Build
 import android.widget.RemoteViews
 import app.jotter.R
@@ -37,7 +38,7 @@ class WidgetPalette(val bg: Int, val ink: Int, val muted: Int, val gold: Int, va
  * A theme in colors brings its background, and what stands on it takes the colors that can be read there ([WidgetColors.inks]).
  * "Custom" has the colors of the widget ([own]), or those of the app while it has none.
  */
-class WidgetSkin(context: Context, theme: WidgetTheme, own: AppColors?) {
+class WidgetSkin(private val context: Context, theme: WidgetTheme, own: AppColors?) {
     private val light = WidgetPalette.load(context, night = false)
     private val dark = WidgetPalette.load(context, night = true)
     private val systemNight =
@@ -70,6 +71,13 @@ class WidgetSkin(context: Context, theme: WidgetTheme, own: AppColors?) {
 
     /** For an ImageView: the whole image takes the color. */
     fun tint(views: RemoteViews, id: Int, color: (WidgetPalette) -> Int) = set(views, id, "setColorFilter", color)
+
+    /** The Jotter feather in an ImageView, in the gradient of the logo. */
+    fun feather(views: RemoteViews, id: Int, sizeDp: Int) {
+        fun drawn(palette: WidgetPalette) = FeatherArt.feather(context, palette.gold, palette.bg, sizeDp)
+        if (fixed == null && Build.VERSION.SDK_INT >= 31) views.setIcon(id, "setImageIcon", Icon.createWithBitmap(drawn(light)), Icon.createWithBitmap(drawn(dark)))
+        else views.setImageViewBitmap(id, drawn(now))
+    }
 
     private fun set(views: RemoteViews, id: Int, method: String, color: (WidgetPalette) -> Int) {
         val palette = fixed

@@ -53,7 +53,7 @@ class RecordWidgetProvider : AppWidgetProvider() {
                 // tile has no corner for it.
                 val feather = options.feather && !state.active && !options.round
                 views.setViewVisibility(R.id.widget_feather, if (feather) View.VISIBLE else View.GONE)
-                skin.tint(views, R.id.widget_feather) { it.gold }
+                skin.feather(views, R.id.widget_feather, sizeDp = 16)
                 // The time on top, sized to fit into the tile (64 dp across) also once it shows hours; the stop button below.
                 Widgets.runningTime(views, R.id.widget_time, state)
                 Widgets.timeSize(views, R.id.widget_time, state, short = 18f, long = 14f, longest = 12f)

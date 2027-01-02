@@ -5,4 +5,8 @@
     <color name="widget_ink">#ECEAE4</color>
     <color name="widget_muted">#A3A6AC</color>
     <color name="widget_gold">#E0B050</color>
+    <!-- The feather in the preview of the home screen, see FeatherShades. -->
+    <color name="feather_top">#FFFDF6</color>
+    <color name="feather_middle">#F6E8C4</color>
+    <color name="feather_bottom">#DDA640</color>
 </resources>

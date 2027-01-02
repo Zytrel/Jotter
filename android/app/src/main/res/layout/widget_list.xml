@@ -36,8 +36,7 @@
                 android:layout_width="22dp"
                 android:layout_height="22dp"
                 android:importantForAccessibility="no"
-                android:src="@drawable/ic_stat_feather"
-                android:tint="@color/widget_gold" />
+                android:src="@drawable/ic_feather" />
 
             <TextView
                 android:id="@+id/widget_name"
