@@ -53,8 +53,29 @@ object SilenceSkip {
         return skips
     }
 
+    // The ranges are disjoint and ordered. Do not walk from the start of the recording for every player tick.
+    private fun firstEndingAfter(position: Int, skips: List<IntRange>): Int {
+        var lo = 0
+        var hi = skips.size
+        while (lo < hi) {
+            val mid = lo + (hi - lo) / 2
+            if (skips[mid].last < position) lo = mid + 1 else hi = mid
+        }
+        return lo
+    }
+
     /** Where playback goes on from this position: behind the silence when it lies in one. */
-    fun from(position: Int, skips: List<IntRange>): Int = skips.firstOrNull { position in it }?.let { it.last + 1 } ?: position
+    fun from(position: Int, skips: List<IntRange>): Int {
+        val next = skips.getOrNull(firstEndingAfter(position, skips)) ?: return position
+        return if (position >= next.first) next.last + 1 else position
+    }
+
+    /** A pending seek may still be inside a silence. Only the next one sets the player's wake-up time. */
+    fun nextStart(position: Int, skips: List<IntRange>): Int? {
+        val i = firstEndingAfter(position, skips)
+        val next = skips.getOrNull(i) ?: return null
+        return if (next.first > position) next.first else skips.getOrNull(i + 1)?.first
+    }
 
     /**
      * The position this much listening time later, or earlier when [by] is negative: what is left out does not count. Going back
@@ -64,15 +85,16 @@ object SilenceSkip {
     fun move(position: Int, by: Int, skips: List<IntRange>): Int {
         var at = position
         var left = by
+        val first = firstEndingAfter(position, skips)
         if (by >= 0) {
-            at = from(at, skips)
-            for (s in skips) {
-                if (s.first < at) continue
+            for (i in first until skips.size) {
+                val s = skips[i]
                 if (at + left < s.first) break
-                left -= s.first - at
+                left -= maxOf(0, s.first - at)
                 at = s.last + 1
             }
-        } else for (s in skips.asReversed()) {
+        } else for (i in minOf(first, skips.lastIndex) downTo 0) {
+            val s = skips[i]
             if (s.first >= at) continue
             if (at + left > s.last) break
             left += maxOf(0, at - (s.last + 1))

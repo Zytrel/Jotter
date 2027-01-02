@@ -521,6 +521,8 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
         bool AsRecorded(DriveFile f) => NoteFiles.IsAudio(f.Name) && f.AudioMark == null &&
             !(f.OriginRevisionFor is { } original && original.Equals(f.Sha256, StringComparison.OrdinalIgnoreCase));   // restored by the user
         var recordings = remote.Where(f => !NoteIds.IsTranscript(f.Name) && f.NoteId != null).ToDictionary(f => f.NoteId!);
+        // The one-time look back is for earlier syncs only. The pull below adds its own downloads to state.Files.
+        var previousFiles = !state.LookedForUnedited && !FolderChanged && Unedited != null ? state.Files.Keys.ToHashSet() : null;
         var pullOrder = remote.OrderBy(r => NoteIds.IsTranscript(r.Name))
             .ThenByDescending(r => state.Files.TryGetValue(r.Id, out var known) && known.Name != r.Name)
             .ThenByDescending(r => state.Files.ContainsKey(r.Id));
@@ -651,9 +653,13 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
 
         if (!state.LookedForUnedited)
         {
-            foreach (var r in remote)
-                if (r.Created > UtcNow() - LookBack && AsRecorded(r) && !held.Contains(r.Id) && state.Files.TryGetValue(r.Id, out var there) &&
-                    Path.Combine(localDir, r.Name) is var path && File.Exists(path) && !LocalChanged(there, path)) Unedited?.Invoke(path);
+            if (previousFiles != null)
+            {
+                var since = UtcNow() - LookBack;
+                foreach (var r in remote)
+                    if (previousFiles.Contains(r.Id) && r.Created > since && AsRecorded(r) && !held.Contains(r.Id) && state.Files.TryGetValue(r.Id, out var there) &&
+                        Path.Combine(localDir, r.Name) is var path && File.Exists(path) && !LocalChanged(there, path)) Unedited?.Invoke(path);
+            }
             state.LookedForUnedited = true;
             SaveSoon(state);
         }

@@ -165,9 +165,9 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     /// result is complete, the short "commit" part runs (normalize, rename, write .txt) and is no longer cancelled, so a
     /// cancelled run never leaves a half-finished file, a half-renamed recording or a changed original behind.
     /// </summary>
-    public async Task<ProcessResult> ProcessAsync(string path, CancellationToken ct = default)
+    public async Task<ProcessResult> ProcessAsync(string path, CancellationToken ct = default, bool onlyIfMissing = false)
     {
-        var heard = await HearAsync(path, ct);
+        var heard = await HearAsync(path, ct, onlyIfMissing);
         return heard.Done ?? await FinishAsync(heard, ct);
     }
 
@@ -187,10 +187,11 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     /// Apart from the audio edits nothing changes on disk, so a run that ends before <see cref="FinishAsync"/> leaves a
     /// recording that the next scan takes up again.
     /// </summary>
-    public async Task<Heard> HearAsync(string path, CancellationToken ct = default)
+    public async Task<Heard> HearAsync(string path, CancellationToken ct = default, bool onlyIfMissing = false)
     {
         static string Switch(bool on) => on ? "on" : "off";
         var previous = TranscriptDigest(path);
+        if (onlyIfMissing && previous != null) throw new NoteInUseException();
         Log.Info($"Processing {path} (de-click {Switch(audio.Declick)}, remove noise {Switch(audio.Denoise)}, normalize {Switch(Normalize)}, trim {Switch(Trim)})");
         // The audio edits (de-click, noise, normalize, trim) come first, so the transcript is made from the final audio. The edit
         // keeps a receipt of what was done, so a run that is stopped later does not edit the same recording twice.
@@ -358,10 +359,12 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     /// </summary>
     /// <param name="mayReplace">Asked right before anything is written; false leaves the note as it is (<see cref="NoteInUseException"/>).</param>
     /// <param name="accept">Asked with the new transcript as the model heard it; false leaves the note as it is (<see cref="TranscriptRefusedException"/>).</param>
-    public async Task<string> RetranscribeAsync(string audioPath, CancellationToken ct = default, Func<bool>? mayReplace = null, Func<string, bool>? accept = null)
+    /// <param name="onlyIfMissing">An automatic scan only fills a gap. A transcript may have arrived while another note was processed.</param>
+    public async Task<string> RetranscribeAsync(string audioPath, CancellationToken ct = default, Func<bool>? mayReplace = null, Func<string, bool>? accept = null, bool onlyIfMissing = false)
     {
-        Log.Info($"Re-transcribing {audioPath}");
         var previous = TranscriptDigest(audioPath);
+        if (onlyIfMissing && previous != null) throw new NoteInUseException();
+        Log.Info($"Re-transcribing {audioPath}");
         report?.Invoke(new ProgressInfo(ProgressKind.Transcribing));
         var before = Stamp(audioPath);
         var text = await ListenAsync(audioPath, ct);

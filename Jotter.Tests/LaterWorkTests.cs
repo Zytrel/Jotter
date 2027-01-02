@@ -28,6 +28,19 @@ public sealed class LaterWorkTests : IDisposable
         Assert.True(work is { NewTitle: false, Entry.Edits: true } && work.AudioPath == three.FullName);
     }
 
+    [Theory, InlineData(false), InlineData(true)]
+    public void Adding_audio_edits_keeps_a_pending_title_only_for_the_same_recording(bool replaced)
+    {
+        var later = new LaterWork(ListFile);
+        var path = Recording("One");
+        later.Add(path, edits: false, simpleTitle: true);
+        if (replaced) File.AppendAllText(path, "other audio");
+        later.Add(path, edits: true, simpleTitle: false);
+        var work = Assert.Single(new LaterWork(ListFile).Take(Notes));
+        Assert.True(work.Entry.Edits);
+        Assert.Equal(!replaced, work.NewTitle);
+    }
+
     [Fact] public void A_name_the_user_chose_gets_no_new_title()
     {
         var later = new LaterWork(ListFile);
