@@ -72,9 +72,9 @@ class WidgetSkin(private val context: Context, theme: WidgetTheme, own: AppColor
     /** For an ImageView: the whole image takes the color. */
     fun tint(views: RemoteViews, id: Int, color: (WidgetPalette) -> Int) = set(views, id, "setColorFilter", color)
 
-    /** The Jotter feather ([picture]) in an ImageView, in the gradient of the logo. */
-    fun feather(views: RemoteViews, id: Int, picture: Int, sizeDp: Int) {
-        fun drawn(palette: WidgetPalette) = FeatherArt.feather(context, picture, palette.gold, palette.bg, sizeDp)
+    /** The Jotter feather in an ImageView, in the gradient of the logo. */
+    fun feather(views: RemoteViews, id: Int, sizeDp: Int) {
+        fun drawn(palette: WidgetPalette) = FeatherArt.feather(context, palette.gold, palette.bg, sizeDp)
         if (fixed == null && Build.VERSION.SDK_INT >= 31) views.setIcon(id, "setImageIcon", Icon.createWithBitmap(drawn(light)), Icon.createWithBitmap(drawn(dark)))
         else views.setImageViewBitmap(id, drawn(now))
     }

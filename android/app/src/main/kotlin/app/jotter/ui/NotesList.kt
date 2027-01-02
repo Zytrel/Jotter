@@ -150,7 +150,7 @@ fun NotesTopBar(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (feather || modern) {
-                    Feather(if (modern) 30.dp else 28.dp)
+                    Feather(if (modern) 28.dp else 26.dp)
                     Spacer(Modifier.size(10.dp))
                 }
                 if (modern) Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall, maxLines = 1)

@@ -19,18 +19,18 @@
         android:tint="@color/widget_bg" />
 
     <FrameLayout
-        android:layout_width="68dp"
-        android:layout_height="68dp"
+        android:layout_width="64dp"
+        android:layout_height="64dp"
         android:layout_gravity="center">
 
-        <!-- In the very corner, clear of the fine ring around the button: the quill lies along it, so there is room for its size. -->
+        <!-- In the very corner, clear of the fine ring around the button. -->
         <ImageView
             android:id="@+id/widget_feather"
-            android:layout_width="24dp"
-            android:layout_height="24dp"
+            android:layout_width="16dp"
+            android:layout_height="16dp"
             android:layout_gravity="top|start"
             android:importantForAccessibility="no"
-            android:src="@drawable/ic_quill" />
+            android:src="@drawable/ic_feather" />
 
         <ImageView
             android:id="@+id/widget_button"
