@@ -74,7 +74,11 @@ public sealed class SystemTests : InFolder
         Card("0000:03:00.0", "0x1002", "0x73df", vram: 12868124672);
         Assert.Equal(new GpuInfo("AMD Radeon RX 6700/6700 XT", 12272), Detector().Detect());
         Card("0000:04:00.0", "0x10de", "0x2504");
-        Assert.Equal(new GpuInfo("NVIDIA GeForce RTX 3090", 24576), Detector("NVIDIA GeForce GT 710, 2048\nNVIDIA GeForce RTX 3090, 24576\n").Detect());
+        Assert.Equal(new GpuInfo("NVIDIA GeForce RTX 3090", 24576), Detector("NVIDIA GeForce GT 710, 2048, 1\nNVIDIA GeForce RTX 3090, 24576, 811\n").Detect());
+        Assert.Equal(811, Detector("NVIDIA GeForce RTX 3090, 24576, 811\n").UsedMb());
+        Assert.Null(Detector().UsedMb());
+        File.WriteAllText(Path.Combine(At("pci"), "0000:03:00.0", "mem_info_vram_used"), "1073741824\n");
+        Assert.Equal(1024, Detector("No devices were found").UsedMb());
     }
 
     [Fact] public async Task A_second_start_shows_the_first()

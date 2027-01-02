@@ -9,6 +9,7 @@ namespace Jotter.Local;
 /// The GPU build of llama.cpp (ggml.dll) imports ggml-cpu.dll, which ships in four CPU variants with the same file name.
 /// They live in "llama-cpu\&lt;variant&gt;\" next to the app. Loading the best one this CPU supports before LLamaSharp starts
 /// lets Windows resolve ggml.dll's import to the already loaded module. Their own import of ggml-base.dll is preloaded the same way.
+/// Linux works alike (see <see cref="PreloadOnLinux"/>).
 /// </summary>
 public static class LlamaCpuBackend
 {
@@ -29,8 +30,10 @@ public static class LlamaCpuBackend
     /// <summary>Loads ggml-cpu.dll once per process. Returns the variant loaded, or null when none could be loaded.</summary>
     public static string? Preload(string? baseDirectory = null)
     {
-        if (!OperatingSystem.IsWindows() || Interlocked.Exchange(ref done, 1) == 1) return null;
+        if (Interlocked.Exchange(ref done, 1) == 1) return null;
         var root = baseDirectory ?? AppContext.BaseDirectory;
+        if (OperatingSystem.IsLinux()) return PreloadOnLinux(root);
+        if (!OperatingSystem.IsWindows()) return null;
         var dir = Path.Combine(root, Folder);
         // ggml-cpu.dll imports ggml-base.dll from the app folder, but Windows looks for it only next to the variant:
         // load it first by full path so the import resolves to the loaded module.
@@ -47,5 +50,49 @@ public static class LlamaCpuBackend
         }
         Log.Info($"AI model CPU backend: no ggml-cpu.dll could be loaded from {dir}");
         return null;
+    }
+
+    /// <summary>
+    /// On Linux the libraries look for each other only in a folder of the computer they were built on, but one that is loaded already
+    /// is taken by its name: so all are loaded here in order, and LLamaSharp is told where the last one is (by itself it would look
+    /// for a graphics card with the program vulkaninfo, which hardly anyone has). "llama-cpu" holds all files of each variant there,
+    /// because the graphics card build does not load at all without libvulkan.
+    /// </summary>
+    static string? PreloadOnLinux(string root)
+    {
+        var card = new[] { root, Path.Combine(root, "runtimes", "linux-x64", "native", "vulkan"), Path.Combine(root, "runtimes", "linux-x64", "native") }
+            .FirstOrDefault(d => File.Exists(Path.Combine(d, "libggml-vulkan.so")));
+        foreach (var variant in SupportedVariants())
+        {
+            var cpu = Path.Combine(root, Folder, variant);
+            if (!File.Exists(Path.Combine(cpu, "libggml-cpu.so"))) continue;
+            if (card != null && Load([(card, "libggml-base.so"), (cpu, "libggml-cpu.so"), (card, "libggml-vulkan.so"), (card, "libggml.so")])) return Use(card, variant, "");
+            if (Load([(cpu, "libggml-base.so"), (cpu, "libggml-cpu.so"), (cpu, "libggml.so")])) return Use(cpu, variant, ", no Vulkan");
+        }
+        Log.Info($"AI model CPU backend: no libggml-cpu.so could be loaded from {Path.Combine(root, Folder)}");
+        return null;
+
+        static string Use(string folder, string variant, string more)
+        {
+            LLama.Native.NativeLibraryConfig.LLama.WithLibrary(Path.Combine(folder, "libllama.so"));
+            Log.Info($"AI model CPU backend: {variant}{more}");
+            return variant;
+        }
+
+        static bool Load((string Folder, string File)[] files)
+        {
+            var loaded = new Stack<nint>();
+            foreach (var (folder, file) in files)
+            {
+                try { loaded.Push(NativeLibrary.Load(Path.Combine(folder, file))); }
+                catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException)
+                {
+                    Log.Info($"AI model: {file} cannot be loaded: {ex.Message.Split('\n')[0]}");
+                    while (loaded.TryPop(out var library)) NativeLibrary.Free(library);   // the next try has files of the same names
+                    return false;
+                }
+            }
+            return true;
+        }
     }
 }

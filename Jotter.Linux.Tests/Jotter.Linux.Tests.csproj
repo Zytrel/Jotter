@@ -21,5 +21,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Jotter.Core\Jotter.Core.csproj" />
     <ProjectReference Include="..\Jotter.Linux\Jotter.Linux.csproj" />
+    <!-- Built next to the tests, as it lies next to Jotter. -->
+    <ProjectReference Include="..\Jotter.LocalAI.Linux\Jotter.LocalAI.Linux.csproj" />
   </ItemGroup>
 </Project>

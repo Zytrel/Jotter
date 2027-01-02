@@ -23,6 +23,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Jotter.Linux", "Jotter.Linu
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Jotter.Linux.Tests", "Jotter.Linux.Tests\Jotter.Linux.Tests.csproj", "{7656DEBC-6974-4481-A869-7B7137E84C59}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Jotter.LocalAI.Linux", "Jotter.LocalAI.Linux\Jotter.LocalAI.Linux.csproj", "{24172F11-C2D6-417F-A59F-CCAB0E3A281D}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -153,6 +155,18 @@ Global
 		{7656DEBC-6974-4481-A869-7B7137E84C59}.Release|x64.Build.0 = Release|Any CPU
 		{7656DEBC-6974-4481-A869-7B7137E84C59}.Release|x86.ActiveCfg = Release|Any CPU
 		{7656DEBC-6974-4481-A869-7B7137E84C59}.Release|x86.Build.0 = Release|Any CPU
+		{24172F11-C2D6-417F-A59F-CCAB0E3A281D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{24172F11-C2D6-417F-A59F-CCAB0E3A281D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{24172F11-C2D6-417F-A59F-CCAB0E3A281D}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{24172F11-C2D6-417F-A59F-CCAB0E3A281D}.Debug|x64.Build.0 = Debug|Any CPU
+		{24172F11-C2D6-417F-A59F-CCAB0E3A281D}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{24172F11-C2D6-417F-A59F-CCAB0E3A281D}.Debug|x86.Build.0 = Debug|Any CPU
+		{24172F11-C2D6-417F-A59F-CCAB0E3A281D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{24172F11-C2D6-417F-A59F-CCAB0E3A281D}.Release|Any CPU.Build.0 = Release|Any CPU
+		{24172F11-C2D6-417F-A59F-CCAB0E3A281D}.Release|x64.ActiveCfg = Release|Any CPU
+		{24172F11-C2D6-417F-A59F-CCAB0E3A281D}.Release|x64.Build.0 = Release|Any CPU
+		{24172F11-C2D6-417F-A59F-CCAB0E3A281D}.Release|x86.ActiveCfg = Release|Any CPU
+		{24172F11-C2D6-417F-A59F-CCAB0E3A281D}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
