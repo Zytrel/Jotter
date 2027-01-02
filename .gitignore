@@ -1,6 +1,7 @@
 bin/
 obj/
 out/
+out-linux/
 .vs/
 *.user
 out-installer*/

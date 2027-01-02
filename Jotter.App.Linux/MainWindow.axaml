@@ -1,0 +1,430 @@
+<Window x:Class="Jotter.App.MainWindow"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:Jotter.App"
+        Title="Jotter" Icon="avares://Jotter/Assets/Jotter.ico" Width="1064" Height="661" MinWidth="804" MinHeight="441"
+        Background="{DynamicResource Bg}" Foreground="{DynamicResource Text}" FontFamily="{StaticResource Sans}" FontSize="13">
+  <!-- The same window as Jotter.App/MainWindow.xaml, in the words of Avalonia. The looks of its buttons and of the list are in Themes/Buttons.axaml. -->
+  <Window.Styles>
+    <!-- The star and the bin of a list entry: there while the mouse is over the entry, the star also while it is set. -->
+    <Style Selector="Button.star"><Setter Property="Opacity" Value="0"/><Setter Property="IsHitTestVisible" Value="False"/></Style>
+    <Style Selector="ListBoxItem:pointerover Button.star"><Setter Property="Opacity" Value="1"/><Setter Property="IsHitTestVisible" Value="True"/></Style>
+    <Style Selector="Button.star.starred"><Setter Property="Opacity" Value="1"/><Setter Property="IsHitTestVisible" Value="True"/></Style>
+    <!-- On the cards of the look "Modern" they take no room while they are not there. -->
+    <Style Selector="Grid.card Button.star"><Setter Property="IsVisible" Value="False"/></Style>
+    <Style Selector="Grid.card Button.bin"><Setter Property="IsVisible" Value="False"/></Style>
+    <Style Selector="ListBoxItem:pointerover Grid.card Button.star"><Setter Property="IsVisible" Value="True"/></Style>
+    <Style Selector="ListBoxItem:pointerover Grid.card Button.bin"><Setter Property="IsVisible" Value="True"/></Style>
+    <Style Selector="Grid.card Button.star.starred"><Setter Property="IsVisible" Value="True"/></Style>
+    <Style Selector="ListBoxItem Grid.card Button.bin.starred"><Setter Property="IsVisible" Value="False"/></Style>
+  </Window.Styles>
+  <Window.Resources>
+    <!-- An entry of the look "Classic": dot, title, time and length, star, bin, status. -->
+    <DataTemplate x:Key="ListEntry">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <!-- Gold dot: new note that was not opened yet. -->
+                  <Ellipse Width="7" Height="7" Margin="0,0,10,0" VerticalAlignment="Center" Fill="{DynamicResource Secondary}"
+                           local:DotLine.Unseen="{Binding Converter={x:Static local:NoteRow.NoDot}}"
+                           ToolTip.Tip="{Binding Converter={x:Static local:NoteRow.Tip}}"
+                           AutomationProperties.Name="{Binding Converter={x:Static local:NoteRow.Tip}}"/>
+                  <StackPanel Grid.Column="1">
+                    <TextBlock Text="{Binding Converter={x:Static local:NoteRow.Title}}" FontSize="14" TextTrimming="CharacterEllipsis"
+                               FontWeight="{Binding Converter={x:Static local:NoteRow.Weight}}" ToolTip.Tip="{Binding}"/>
+                    <TextBlock Text="{Binding Converter={x:Static local:NoteRow.Sub}}" Margin="0,3,0,0" FontSize="12" Foreground="{DynamicResource Muted}"
+                               IsVisible="{Binding Converter={x:Static local:NoteRow.HasSub}}"/>
+                  </StackPanel>
+                  <!-- Star: protects the note from deleting. Set: always there; not set: an outline while the mouse is over the entry. -->
+                  <Button Grid.Column="2" Classes="star" Classes.starred="{Binding Converter={x:Static local:NoteRow.Starred}}" Theme="{StaticResource StarButton}" Click="Star_Click"
+                          ToolTip.Tip="{Binding Converter={x:Static local:NoteRow.StarTip}}"
+                          AutomationProperties.Name="{Binding Converter={x:Static local:NoteRow.StarTip}}"/>
+                  <!-- Delete, right of the star. Asks like the bin of the note page. -->
+                  <Button Grid.Column="3" Theme="{StaticResource RowDeleteButton}" local:RowBin.FollowsRow="True" Click="RowDelete_Click"
+                          ToolTip.Tip="{Binding Converter={x:Static local:NoteRow.DeleteTip}}"
+                          AutomationProperties.Name="{Binding Converter={x:Static local:NoteRow.DeleteTip}}"/>
+                  <!-- A turning ring while the note is worked on, a clock while it waits, a warning sign after a failure. After the star and the bin. -->
+                  <Grid Grid.Column="4" Width="16" Height="16" Margin="10,0,0,0" VerticalAlignment="Center" Background="Transparent"
+                        IsVisible="{Binding Converter={x:Static local:NoteRow.HasStatus}}"
+                        ToolTip.Tip="{Binding Converter={x:Static local:NoteRow.StatusTip}}">
+                    <local:Sign Stretch="Uniform" Stroke="{DynamicResource Muted}" StrokeThickness="1.4" Cap="Round" Join="Round"
+                          Data="M12,2 A10,10 0 1 1 11.99,2 Z M12,6.5 L12,12 L15.5,14"
+                          IsVisible="{Binding Converter={x:Static local:NoteRow.Waiting}}"/>
+                    <local:WorkingRing Brush="{DynamicResource Secondary}" IsVisible="{Binding Converter={x:Static local:NoteRow.Working}}"/>
+                    <local:Sign Stretch="Uniform" Fill="{DynamicResource Danger}" Data="F0 M1,21 L12,2 L23,21 Z M11,10 H13 V14 H11 Z M11,16 H13 V18 H11 Z"
+                          IsVisible="{Binding Converter={x:Static local:NoteRow.Failed}}"/>
+                  </Grid>
+                </Grid>
+              </DataTemplate>
+    <!-- Title, how the transcript begins, time and length. The star stays at the right edge, so a second click on it never hits the bin beside it. -->
+    <DataTemplate x:Key="CardEntry">
+      <Grid Classes="card">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <StackPanel>
+          <DockPanel>
+            <Ellipse Width="8" Height="8" Margin="0,1,8,0" VerticalAlignment="Center" Fill="{DynamicResource Secondary}"
+                     IsVisible="{Binding Converter={x:Static local:NoteRow.NewDot}}" ToolTip.Tip="{Binding Converter={x:Static local:NoteRow.Tip}}"
+                     AutomationProperties.Name="{Binding Converter={x:Static local:NoteRow.Tip}}"/>
+            <TextBlock Text="{Binding Converter={x:Static local:NoteRow.Title}}" FontSize="14" TextTrimming="CharacterEllipsis"
+                       FontWeight="{Binding Converter={x:Static local:NoteRow.CardWeight}}" ToolTip.Tip="{Binding}"/>
+          </DockPanel>
+          <TextBlock Text="{Binding Converter={x:Static local:NoteRow.Opening}}" Margin="0,3,0,0" FontSize="12" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"
+                     IsVisible="{Binding Converter={x:Static local:NoteRow.HasOpening}}"/>
+          <TextBlock Text="{Binding Converter={x:Static local:NoteRow.Sub}}" Margin="0,3,0,0" FontSize="11.5" Foreground="{DynamicResource Muted}"
+                     IsVisible="{Binding Converter={x:Static local:NoteRow.HasSub}}"/>
+        </StackPanel>
+        <Grid Grid.Column="1" Width="16" Height="16" Margin="10,0,0,0" VerticalAlignment="Center" Background="Transparent"
+              IsVisible="{Binding Converter={x:Static local:NoteRow.HasStatus}}" ToolTip.Tip="{Binding Converter={x:Static local:NoteRow.StatusTip}}">
+          <local:Sign Stretch="Uniform" Stroke="{DynamicResource Muted}" StrokeThickness="1.4" Cap="Round" Join="Round"
+                Data="M12,2 A10,10 0 1 1 11.99,2 Z M12,6.5 L12,12 L15.5,14" IsVisible="{Binding Converter={x:Static local:NoteRow.Waiting}}"/>
+          <local:WorkingRing Brush="{DynamicResource Secondary}" IsVisible="{Binding Converter={x:Static local:NoteRow.Working}}"/>
+          <local:Sign Stretch="Uniform" Fill="{DynamicResource Danger}" Data="F0 M1,21 L12,2 L23,21 Z M11,10 H13 V14 H11 Z M11,16 H13 V18 H11 Z"
+                IsVisible="{Binding Converter={x:Static local:NoteRow.Failed}}"/>
+        </Grid>
+        <Button Classes="bin" Classes.starred="{Binding Converter={x:Static local:NoteRow.Starred}}" Grid.Column="2" Theme="{StaticResource RowDeleteButton}" Margin="6,0,0,0" Click="RowDelete_Click"
+                ToolTip.Tip="{Binding Converter={x:Static local:NoteRow.DeleteTip}}" AutomationProperties.Name="{Binding Converter={x:Static local:NoteRow.DeleteTip}}"/>
+        <Button Classes="star" Classes.starred="{Binding Converter={x:Static local:NoteRow.Starred}}" Grid.Column="3" Theme="{StaticResource StarButton}" Margin="6,0,-4,0" Click="Star_Click"
+                ToolTip.Tip="{Binding Converter={x:Static local:NoteRow.StarTip}}" AutomationProperties.Name="{Binding Converter={x:Static local:NoteRow.StarTip}}"/>
+      </Grid>
+    </DataTemplate>
+  </Window.Resources>
+
+  <Grid>
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+
+    <!-- Top bar: name, search, theme, settings -->
+    <Border Grid.Row="0" BorderBrush="{DynamicResource BarLine}" BorderThickness="0,0,0,1" Padding="16,9">
+      <Grid x:Name="HeaderGrid">
+        <!-- Equal side columns keep the name centred in the window; the search box fills the left one. -->
+        <Grid.ColumnDefinitions><ColumnDefinition Width="324"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <!-- The search box is exactly as wide as the note list below it (HeaderListColumn follows the divider); the name is centred in the bar. -->
+        <Grid Grid.Column="0" ZIndex="1">
+        <Border x:Name="SearchBar" Height="34" CornerRadius="17" HorizontalAlignment="Left" Width="292" Background="{DynamicResource SearchBack}" BorderBrush="{DynamicResource FieldLine}" BorderThickness="1" Padding="12,0">
+          <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <local:Sign Stroke="{DynamicResource Muted}" StrokeThickness="1.6" Cap="Round" VerticalAlignment="Center" Margin="0,0,8,0"
+                  Data="M11,6.5 A4.5,4.5 0 1 1 2,6.5 A4.5,4.5 0 1 1 11,6.5 M9.9,9.9 L13,13"/>
+            <TextBlock x:Name="SearchHint" Grid.Column="1" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" IsHitTestVisible="False" TextTrimming="CharacterEllipsis"/>
+            <TextBox x:Name="SearchBox" Grid.Column="1" Theme="{StaticResource PageText}" VerticalAlignment="Center"/>
+            <!-- Small x at the right while there is text: clears the search -->
+            <Button x:Name="SearchClearBtn" Grid.Column="2" Theme="{StaticResource ClearButton}" IsVisible="False" Margin="6,0,-4,0" Click="SearchClear_Click" AutomationProperties.Name="Clear search"/>
+          </Grid>
+        </Border>
+        </Grid>
+        <StackPanel Grid.ColumnSpan="3" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
+          <Image Source="avares://Jotter/Assets/Logo.png" Width="28" Height="28" RenderOptions.BitmapInterpolationMode="HighQuality"/>
+          <TextBlock Text="Jotter" Margin="10,0,0,1" FontFamily="{StaticResource SerifDisplay}" FontSize="22" VerticalAlignment="Center"/>
+        </StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" ZIndex="1">
+          <Button x:Name="ThemeBtn" Theme="{StaticResource IconButton}" Click="Theme_Click">
+            <local:Sign x:Name="ThemeIcon" Stroke="{Binding Foreground, ElementName=ThemeBtn}" StrokeThickness="1.5" Cap="Round" Join="Round"/>
+          </Button>
+          <Button x:Name="SettingsBtn" Theme="{StaticResource IconButton}" Margin="6,0,0,0" Click="Settings_Click">
+            <local:Sign Stroke="{Binding Foreground, ElementName=SettingsBtn}" StrokeThickness="1.5" Cap="Round"
+                  Data="M1,3 H8 M13,3 H15 M1,8 H3 M8,8 H15 M1,13 H10 M15,13 H15 M12.3,3 A1.8,1.8 0 1 1 8.7,3 A1.8,1.8 0 1 1 12.3,3 M7.3,8 A1.8,1.8 0 1 1 3.7,8 A1.8,1.8 0 1 1 7.3,8 M14.3,13 A1.8,1.8 0 1 1 10.7,13 A1.8,1.8 0 1 1 14.3,13"/>
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- Progress strip: current phase, progress bar, first-start hint, errors -->
+    <Border x:Name="ProgressStrip" Grid.Row="1" IsVisible="False" Padding="20,10" Background="{DynamicResource Panel}"
+            BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
+      <!-- Cancel is centred against everything the strip shows, whatever the number of lines -->
+      <DockPanel>
+        <Button x:Name="CancelBtn" DockPanel.Dock="Right" Theme="{StaticResource GhostButton}" BorderBrush="{DynamicResource Line}" Height="28" Margin="16,0,0,0" FontSize="12" VerticalAlignment="Center" IsVisible="False" Click="Cancel_Click"/>
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock x:Name="PhaseText" TextTrimming="CharacterEllipsis" FontSize="13" PointerReleased="PhaseText_Click"/>
+          <local:ProgressLine x:Name="Bar" Height="3" Margin="0,8,0,0" Foreground="{DynamicResource Secondary}" Background="{DynamicResource Line}"/>
+          <!-- The margins sit on the children: a row with nothing visible in it must take no room -->
+          <StackPanel Orientation="Horizontal">
+            <Button x:Name="LogLink" Theme="{StaticResource TextLink}" Margin="0,6,0,0" FontSize="12" IsVisible="False" VerticalAlignment="Center" Click="OpenLog_Click"/>
+            <Button x:Name="RetryBtn" Theme="{StaticResource GhostButton}" BorderBrush="{DynamicResource Line}" Height="26" Margin="14,6,0,0" FontSize="12" IsVisible="False" Click="Retry_Click"/>
+          </StackPanel>
+          <TextBlock x:Name="HintText" Margin="0,6,0,0" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <Grid x:Name="BodyGrid" Grid.Row="2">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="340" MinWidth="260"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*" MinWidth="360"/></Grid.ColumnDefinitions>
+
+      <!-- Divider: drag to change the width of the note list (remembered) -->
+      <GridSplitter Grid.Column="1" Width="6" Margin="-3,0" Background="Transparent" HorizontalAlignment="Center" VerticalAlignment="Stretch" ResizeBehavior="PreviousAndNext" ResizeDirection="Columns"
+                    Cursor="SizeWestEast" ZIndex="2" DragCompleted="ListSplitter_DragCompleted" AutomationProperties.Name="Resize note list"/>
+
+      <!-- Note list, grouped by day -->
+      <Border x:Name="ListPanel" Grid.Column="0" Background="{DynamicResource ListBack}" BorderBrush="{DynamicResource BarLine}" BorderThickness="0,0,1,0" SizeChanged="ListPanel_SizeChanged">
+        <Grid>
+        <Grid x:Name="ListContent">
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+          <DockPanel x:Name="ListHead" Margin="20,14,16,6" SizeChanged="ListHead_SizeChanged">
+            <!-- A sound wave with a plus, the sign Android has too (ic_add_audio). -->
+            <Button x:Name="AddAudioBtn" DockPanel.Dock="Right" Theme="{StaticResource AddAudioButton}" Margin="6,0,0,0" Click="AddAudio_Click">
+              <local:Sign x:Name="AddAudioShape" Stroke="{Binding Foreground, ElementName=AddAudioBtn}" StrokeThickness="1.5" Cap="Round" Join="Round" Data="M1,6.8 V9.5 M4.2,3.5 V12.8 M7.3,5.7 V10.6 M10.4,9 V11.2 M11.5,2.1 V6.7 M9.2,4.4 H13.8" Scale="0.92"/>
+            </Button>
+            <!-- The filters of the look "Modern": those of the look "Classic" in another shape. -->
+            <WrapPanel x:Name="Chips" Margin="0,0,0,-7" IsVisible="{DynamicResource ModernOnly}">
+              <ToggleButton x:Name="AllChip" Theme="{StaticResource FilterChip}" IsChecked="True" Click="AllChip_Click"/>
+              <ToggleButton x:Name="UnreadChip" Theme="{StaticResource FilterChip}" IsChecked="{Binding IsChecked, ElementName=UnreadFilter}" Click="Chip_Click"/>
+              <ToggleButton x:Name="StarredChip" Theme="{StaticResource FilterChip}" IsChecked="{Binding IsChecked, ElementName=StarFilter}" Click="Chip_Click"/>
+              <ToggleButton x:Name="LongChip" Theme="{StaticResource FilterChip}" IsChecked="{Binding IsChecked, ElementName=LongFilter}" Click="Chip_Click"/>
+            </WrapPanel>
+            <ToggleButton x:Name="LongFilter" DockPanel.Dock="Right" Theme="{StaticResource PillToggle}" IsVisible="{DynamicResource ClassicOnly}" Margin="6,0,0,0" Content="&gt;1m" Click="ListFilter_Click"/>
+            <ToggleButton x:Name="StarFilter" DockPanel.Dock="Right" Theme="{StaticResource StarToggle}" IsVisible="{DynamicResource ClassicOnly}" Margin="6,0,0,0" Click="ListFilter_Click"/>
+            <ToggleButton x:Name="UnreadFilter" DockPanel.Dock="Right" Theme="{StaticResource PillToggle}" IsVisible="{DynamicResource ClassicOnly}" Margin="8,0,0,0" Click="ListFilter_Click">
+              <StackPanel Orientation="Horizontal">
+                <Ellipse Width="7" Height="7" Fill="{DynamicResource Secondary}" Margin="0,1,6,0" VerticalAlignment="Center"/>
+                <TextBlock x:Name="UnreadText"/>
+              </StackPanel>
+            </ToggleButton>
+            <!-- What gives way in a narrow list says FitListHead. -->
+            <DockPanel HorizontalAlignment="Left" VerticalAlignment="Center" IsVisible="{DynamicResource ClassicOnly}">
+              <TextBlock x:Name="CountText" DockPanel.Dock="Right" FontSize="12" Margin="8,0,0,0" Foreground="{DynamicResource Muted}"/>
+              <TextBlock x:Name="ListHeader" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Muted}"/>
+            </DockPanel>
+          </DockPanel>
+          <local:NoteListBox x:Name="NotesList" Theme="{StaticResource NotesListTheme}" ItemContainerTheme="{StaticResource NoteRowTheme}" ItemTemplate="{StaticResource ListEntry}" Grid.Row="1"
+                   SelectionChanged="NotesList_SelectionChanged" DoubleTapped="NotesList_DoubleTapped"/>
+          <TextBlock x:Name="NoResults" Grid.Row="1" Margin="20,40,20,0" HorizontalAlignment="Center" VerticalAlignment="Top" Foreground="{DynamicResource Muted}" IsVisible="False"/>
+        </Grid>
+          <!-- Says in passing what was done ("deleted", with "Undo"), above the record button -->
+          <Border x:Name="MessageBar" Margin="12,0,12,90" Padding="14,0,6,0" MinHeight="40" CornerRadius="10" HorizontalAlignment="Stretch" VerticalAlignment="Bottom" IsVisible="False"
+                  Background="{DynamicResource Bg}" BorderBrush="{DynamicResource Line}" BorderThickness="1">
+            <DockPanel>
+              <Button x:Name="BarUndo" DockPanel.Dock="Right" Theme="{StaticResource GhostButton}" Height="28" Foreground="{DynamicResource PrimaryText}" FontWeight="SemiBold" Margin="6,0,0,0" Click="BarUndo_Click"/>
+              <TextBlock x:Name="BarText" VerticalAlignment="Center" FontSize="13" TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
+          </Border>
+          <!-- Record: floats over the list, whose last entry can be scrolled past it (LastRowRoom) -->
+          <Button x:Name="RecordBtn" Theme="{StaticResource RoundButton}" Width="60" Height="60" Margin="0,0,0,18" HorizontalAlignment="Center" VerticalAlignment="Bottom" Click="Record_Click">
+            <StackPanel Orientation="Horizontal">
+              <local:Sign Fill="{Binding Foreground, ElementName=RecordBtn}" Width="16" Height="22" Stretch="Uniform"
+                    Data="M12,14 C13.66,14 14.99,12.66 14.99,11 L15,5 C15,3.34 13.66,2 12,2 C10.34,2 9,3.34 9,5 V11 C9,12.66 10.34,14 12,14 Z M17.3,11 C17.3,14 14.76,16.1 12,16.1 C9.24,16.1 6.7,14 6.7,11 H5 C5,14.41 7.72,17.23 11,17.72 V21 H13 V17.72 C16.28,17.24 19,14.42 19,11 Z"/>
+              <TextBlock x:Name="RecordText" IsVisible="{DynamicResource ModernOnly}" Margin="12,0,0,0" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Button>
+        </Grid>
+      </Border>
+
+      <!-- The selected note as a page, the player below it -->
+      <Grid x:Name="NotePage" Grid.Column="2">
+        <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <Grid MaxWidth="760" Margin="48,26,48,14">
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+          <DockPanel x:Name="MetaRow">
+            <Button x:Name="DeleteBtn" DockPanel.Dock="Right" IsVisible="{DynamicResource ClassicOnly}" Theme="{StaticResource DangerIconButton}" Width="32" Height="32" Margin="6,0,0,0" Click="Delete_Click">
+              <local:Sign Stroke="{Binding Foreground, ElementName=DeleteBtn}" StrokeThickness="1.4" Cap="Round" Join="Round"
+                    Data="M1,3.5 H13 M4.8,3.5 V1 H9.2 V3.5 M2.6,3.5 L3.4,14 H10.6 L11.4,3.5 M5.6,6.5 V11 M8.4,6.5 V11"/>
+            </Button>
+            <Button x:Name="RetranscribeBtn" DockPanel.Dock="Right" IsVisible="{DynamicResource ClassicOnly}" AutomationProperties.Name="{Binding Text, ElementName=RetranscribeText}" Theme="{StaticResource GhostButton}" Click="Retranscribe_Click">
+              <StackPanel Orientation="Horizontal">
+                <local:Sign Stroke="{Binding Foreground, ElementName=RetranscribeBtn}" StrokeThickness="1.4" Cap="Round" Join="Round"
+                      VerticalAlignment="Center" Margin="0,0,7,0" Data="M12.5,7 A5.5,5.5 0 1 1 10.9,3.1 M11.2,0.8 V3.4 H8.6"/>
+                <TextBlock x:Name="RetranscribeText" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
+            <!-- When it was recorded, and what was done with the audio: beside it, or on rows of its own where the room ends. -->
+            <local:DotLine x:Name="NoteLine" VerticalAlignment="Center" DotBrush="{DynamicResource Muted}" TextElement.FontSize="12" TextElement.Foreground="{DynamicResource Muted}">
+              <TextBlock x:Name="MetaText" TextTrimming="CharacterEllipsis"/>
+              <!-- As wide and high as the longest line there can be (AudioRoom, never seen): so the date, the line and the title
+                   stand at the same place in every note, also while a recording is still being measured. -->
+              <Grid x:Name="AudioPlace" IsVisible="False">
+              <local:DotLine x:Name="AudioRoom" local:DotLine.Unseen="True"/>
+              <!-- The texts stand before the button (see ShowAudioLine). -->
+              <local:DotLine x:Name="AudioActions" DotBrush="{DynamicResource Muted}" VerticalAlignment="Top">
+                <Button x:Name="RestoreAudio" local:DotLine.Joined="True" Theme="{StaticResource IconButton}" Width="24" Height="24" Margin="4,0,0,0"
+                        IsVisible="False" Click="RestoreAudio_Click">
+                  <local:Sign Width="14" Height="14" Stroke="{Binding Foreground, ElementName=RestoreAudio}" StrokeThickness="1.4"
+                        Cap="Round" Join="Round"
+                        Data="M2,5 A5,5 0 1 1 2.4,10.2 M2,1.8 V5 H5.2"/>
+                </Button>
+              </local:DotLine>
+              </Grid>
+            </local:DotLine>
+          </DockPanel>
+          <!-- The title is edited in place: Enter or the button behind it renames the note, Esc cancels. The box is only as wide as its text (see FitTitle). -->
+          <DockPanel x:Name="TitleRow" Grid.Row="1" Margin="0,12,0,0" LastChildFill="False" SizeChanged="TitleRow_SizeChanged">
+            <!-- Look "Modern": the star, and a menu with the rest. -->
+            <StackPanel x:Name="NoteTools" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="12,6,0,0" IsVisible="{DynamicResource ModernOnly}">
+              <Button x:Name="NoteStar" Theme="{StaticResource IconButton}" Click="NoteStar_Click">
+                <local:Sign x:Name="NoteStarShape" Width="20" Height="19" Stretch="Uniform" Stroke="{DynamicResource Muted}" StrokeThickness="1.4" Join="Round"
+                      Data="M12,2 L15.09,8.63 L22,9.24 L16.54,13.97 L18.18,21 L12,17.27 L5.82,21 L7.46,13.97 L2,9.24 L9.19,8.63 Z"/>
+              </Button>
+              <Button x:Name="NoteMore" Theme="{StaticResource IconButton}" Margin="4,0,0,0" Click="NoteMore_Click">
+                <local:Sign Fill="{Binding Foreground, ElementName=NoteMore}" Data="M2,2 A1.7,1.7 0 1 1 1.99,2 Z M2,8 A1.7,1.7 0 1 1 1.99,8 Z M2,14 A1.7,1.7 0 1 1 1.99,14 Z"/>
+              </Button>
+            </StackPanel>
+            <TextBox x:Name="TitleBox" DockPanel.Dock="Left" Theme="{StaticResource PageText}" MinWidth="120" FontFamily="{StaticResource SerifDisplay}" FontSize="32"
+                     TextWrapping="Wrap" MaxLines="3"/>
+            <Button x:Name="TitleSaveBtn" DockPanel.Dock="Left" Theme="{StaticResource SaveButton}" Height="24" Padding="10,0" FontSize="12" Margin="16,0,0,9" VerticalAlignment="Bottom" IsVisible="False" Click="TitleSave_Click"/>
+          </DockPanel>
+          <Border Grid.Row="2" Width="44" Height="2" CornerRadius="1" Background="{DynamicResource Secondary}" HorizontalAlignment="Left" Margin="0,12,0,16" IsVisible="{DynamicResource ClassicOnly}"/>
+          <!-- Look "Modern": the audio actions as chips. Their line keeps its room, so the text does not move when a recording was measured. -->
+          <Grid Grid.Row="2" MinHeight="36" Margin="0,14,0,8" IsVisible="{DynamicResource ModernOnly}">
+            <!-- Every chip there can be, never seen: keeps the room in a note whose recording was measured while it was open. -->
+            <WrapPanel x:Name="AudioChipRoom" IsVisible="False"/>
+            <WrapPanel x:Name="AudioChips"/>
+          </Grid>
+          <!-- Behind the text: a soft tone where the recording is being heard. -->
+          <local:HeardMark x:Name="Heard" Grid.Row="3" Brush="{DynamicResource Secondary}"/>
+          <!-- Behind the text: the dotted lines under corrections, which a click accepts. -->
+          <local:TranscriptMarks x:Name="Marks" Grid.Row="3" LineBrush="{DynamicResource Secondary}"/>
+          <TextBox x:Name="TranscriptBox" Grid.Row="3" Theme="{StaticResource PageText}" AcceptsReturn="True" TextWrapping="Wrap" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                   FontFamily="{StaticResource Serif}" FontSize="18" LineHeight="29" VerticalContentAlignment="Top"
+                  />
+          <!-- The transcript in the making takes the place of the box above while the note is transcribed: same letters, muted, for reading only. -->
+          <TextBox x:Name="DraftBox" Grid.Row="3" Theme="{StaticResource PageText}" Foreground="{DynamicResource Muted}" IsReadOnly="True" IsUndoEnabled="False" TextWrapping="Wrap"
+                   ScrollViewer.VerticalScrollBarVisibility="Auto" FontFamily="{StaticResource Serif}" FontSize="18" LineHeight="29" VerticalContentAlignment="Top" IsVisible="False"/>
+          <TextBlock x:Name="DraftNote" Grid.Row="4" FontSize="12" Foreground="{DynamicResource SecondaryText}" Margin="0,8,0,0" IsVisible="False"/>
+          <Button x:Name="TranscriptSaveBtn" Grid.Row="4" Theme="{StaticResource SaveButton}" HorizontalAlignment="Right" Margin="0,8,0,0" IsVisible="False" Click="TranscriptSave_Click"/>
+        </Grid>
+
+        <!-- Player: back 5 s, play / pause, forward 5 s, position, waveform (click or drag to jump, also while stopped), length, speed -->
+        <Border Grid.Row="1" Background="{DynamicResource PlayerBack}" BorderBrush="{DynamicResource BarLine}" BorderThickness="0,1,0,0" CornerRadius="{DynamicResource PlayerRadius}" Margin="{DynamicResource PlayerMargin}" Padding="{DynamicResource PlayerPadding}">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+              <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <Button x:Name="BackBtn" Theme="{StaticResource SideButton}" Padding="6,0" Click="Back5_Click" AutomationProperties.Name="−5 s">
+              <Grid Width="26" Height="26">
+                <!-- Round arrow around the 5: turning back for -5 s, forward (mirrored) for +5 s. -->
+                <local:Sign Stroke="{Binding Foreground, ElementName=BackBtn}" StrokeThickness="1.6" Cap="Round" Join="Round"
+                      Data="M12,4 A8,8 0 1 1 5.07,8 M14.4,1.6 L12,4 L14.4,6.4" Width="24" Height="24" Stretch="None" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <TextBlock Text="5" FontSize="10" FontWeight="SemiBold" TextOptions.TextRenderingMode="Antialias" Foreground="{Binding Foreground, ElementName=BackBtn}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,1"/>
+              </Grid>
+            </Button>
+            <Button x:Name="PlayBtn" Grid.Column="1" Theme="{StaticResource RoundButton}" Margin="8,0" Click="Play_Click">
+              <local:Sign x:Name="PlayIcon" Fill="{Binding Foreground, ElementName=PlayBtn}"/>
+            </Button>
+            <Button x:Name="ForwardBtn" Grid.Column="2" Theme="{StaticResource SideButton}" Padding="6,0" Click="Forward5_Click" AutomationProperties.Name="+5 s">
+              <Grid Width="26" Height="26">
+                <!-- Round arrow around the 5: turning back for -5 s, forward (mirrored) for +5 s. -->
+                <local:Sign Stroke="{Binding Foreground, ElementName=ForwardBtn}" StrokeThickness="1.6" Cap="Round" Join="Round"
+                      Data="M12,4 A8,8 0 1 1 5.07,8 M14.4,1.6 L12,4 L14.4,6.4" Width="24" Height="24" Stretch="None" HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransform="scaleX(-1)"/>
+                <TextBlock Text="5" FontSize="10" FontWeight="SemiBold" TextOptions.TextRenderingMode="Antialias" Foreground="{Binding Foreground, ElementName=ForwardBtn}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,1"/>
+              </Grid>
+            </Button>
+            <TextBlock x:Name="PosText" Grid.Column="3" VerticalAlignment="Center" FontSize="12" MinWidth="36" Margin="10,0,0,0" TextAlignment="Right"/>
+            <Grid x:Name="SeekBar" Grid.Column="4" Height="40" Margin="12,0" Background="Transparent" Cursor="Hand" SizeChanged="SeekBar_SizeChanged"
+                  PointerPressed="SeekBar_Down" PointerMoved="SeekBar_Move" PointerReleased="SeekBar_Up">
+              <local:WaveformView x:Name="Wave" IsHitTestVisible="False" BarBrush="{DynamicResource Wave}" LoudBrush="{DynamicResource WaveLoud}" PauseBrush="{DynamicResource WavePause}"
+                                  PlayedQuietBrush="{DynamicResource SecondaryQuiet}" PlayedBrush="{DynamicResource Secondary}"/>
+            </Grid>
+            <TextBlock x:Name="TotalText" Grid.Column="5" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" FontSize="12" MinWidth="36"/>
+            <Button x:Name="SpeedBtn" Grid.Column="6" Theme="{StaticResource GhostButton}" BorderBrush="{DynamicResource SpeedLine}" Height="30" MinWidth="54" Margin="8,0,0,0"
+                    Padding="8,0" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource SpeedText}" Click="Speed_Click"/>
+            <!-- Info about the open note: an outlined "i". -->
+            <Button x:Name="InfoBtn" Grid.Column="7" IsVisible="{DynamicResource ClassicOnly}" Theme="{StaticResource IconButton}" Width="30" Height="30" Margin="6,0,0,0" Click="Info_Click">
+              <local:Sign Stroke="{Binding Foreground, ElementName=InfoBtn}" StrokeThickness="1.4" Cap="Round"
+                    Data="M9,1.5 A7.5,7.5 0 1 1 8.99,1.5 Z M9,8 V12.5 M9,5.4 V5.5"/>
+            </Button>
+          </Grid>
+        </Border>
+      </Grid>
+
+      <!-- Nothing selected -->
+      <StackPanel x:Name="EmptyPage" Grid.Column="2" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="False">
+        <Image Source="avares://Jotter/Assets/Logo.png" Width="64" Height="64" Opacity="0.6" RenderOptions.BitmapInterpolationMode="HighQuality"/>
+        <TextBlock x:Name="EmptyText" Margin="0,14,0,0" FontFamily="{StaticResource SerifDisplay}" FontSize="20" Foreground="{DynamicResource Muted}" HorizontalAlignment="Center"/>
+      </StackPanel>
+
+      <!-- A running recording lies over the note page -->
+      <Border x:Name="RecordPage" Grid.Column="2" Background="{DynamicResource Bg}" Opacity="0" IsVisible="False" KeyboardNavigation.TabNavigation="Cycle">
+        <StackPanel Width="440" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <TextBlock x:Name="RecordName" FontSize="14" Foreground="{DynamicResource Muted}" HorizontalAlignment="Center"/>
+          <TextBlock x:Name="RecordTime" Margin="0,6,0,4" FontFamily="{StaticResource SerifDisplay}" FontSize="64" FontFeatures="tnum" HorizontalAlignment="Center"/>
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+            <Ellipse x:Name="RecordDot" Width="8" Height="8" Margin="0,1,8,0" VerticalAlignment="Center"/>
+            <TextBlock x:Name="RecordState" FontSize="14" Foreground="{DynamicResource Muted}"/>
+          </StackPanel>
+          <!-- Always takes its room, so nothing jumps when a warning comes or goes -->
+          <TextBlock x:Name="RecordWarning" Height="40" Margin="0,14,0,8" TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource Danger}"/>
+          <local:LevelMeter x:Name="RecordLevels" Height="64" QuietBrush="{DynamicResource SecondaryQuiet}" LoudBrush="{DynamicResource Secondary}" EmptyBrush="{DynamicResource Wave}"/>
+          <TextBlock x:Name="RecordStorage" Margin="0,16,0,0" FontSize="12" Foreground="{DynamicResource Muted}" HorizontalAlignment="Center"/>
+          <Grid Width="330" Margin="0,30,0,8">
+            <Button x:Name="RecordDiscardBtn" Theme="{StaticResource LargeSideButton}" HorizontalAlignment="Left" Click="RecordDiscard_Click">
+              <local:Sign Fill="{DynamicResource DiscSign}" Width="14" Height="18" Stretch="Uniform"
+                    Data="F0 M6,19 C6,20.1 6.9,21 8,21 H16 C17.1,21 18,20.1 18,19 V7 H6 Z M8,9 H16 V19 H8 Z M15.5,4 L14.5,3 H9.5 L8.5,4 H5 V6 H19 V4 Z"/>
+            </Button>
+            <Button x:Name="RecordPauseBtn" Theme="{StaticResource RoundButton}" CornerRadius="23" Width="80" Height="80" HorizontalAlignment="Center" Click="RecordPause_Click">
+              <local:Sign x:Name="RecordPauseIcon" Fill="{Binding Foreground, ElementName=RecordPauseBtn}" Height="24" Stretch="Uniform"/>
+            </Button>
+            <Button x:Name="RecordStopBtn" Theme="{StaticResource LargeSideButton}" HorizontalAlignment="Right" Click="RecordStop_Click">
+              <local:Sign Stroke="{DynamicResource DiscSign}" StrokeThickness="2" Data="M0,6 L5,11 L16,0"/>
+            </Button>
+          </Grid>
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- Status line: folder with Drive cloud and refresh on the left; processing state, auto-transcribe and the three lights on the right -->
+    <Border Grid.Row="3" Background="{DynamicResource BarBack}" BorderBrush="{DynamicResource BarLine}" BorderThickness="0,1,0,0" Padding="16,6" TextElement.FontSize="12">
+      <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <!-- A click on the folder symbol or the path opens the audio folder in Explorer. -->
+        <local:Sign Stroke="{DynamicResource Muted}" Fill="Transparent" StrokeThickness="1.2" Join="Round" VerticalAlignment="Center" Margin="0,0,7,0"
+              Cursor="Hand" PointerReleased="Folder_Click"
+              Data="M1,3 C1,2.2 1.6,1.5 2.4,1.5 H5 L6.4,3 H11.6 C12.4,3 13,3.7 13,4.5 V10 C13,10.8 12.4,11.5 11.6,11.5 H2.4 C1.6,11.5 1,10.8 1,10 Z"/>
+        <Grid x:Name="FolderHost" Grid.Column="1" VerticalAlignment="Center" SizeChanged="FolderHost_SizeChanged">
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+            <TextBlock x:Name="FolderText" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Cursor="Hand" PointerReleased="Folder_Click"/>
+            <!-- Keep both symbols aligned on the folder line, independent of the UI font. -->
+            <StackPanel x:Name="DriveIcons" Orientation="Horizontal" Height="16">
+              <Grid x:Name="DriveCloudHost" Width="12" Height="14" Margin="8,0,0,0" Background="Transparent" Cursor="Hand" IsVisible="False" PointerReleased="DriveCloud_Click">
+                <local:Sign x:Name="DriveCloud" Stroke="{DynamicResource StatusOn}" StrokeThickness="1.25" Join="Round"
+                      Data="M3,10.5 C0.2,10.5 -0.2,6.7 2.1,6 C2.1,4.7 3.2,4 4.4,4.3 C6.1,1.1 10.2,2.7 9.7,6.1 C12.3,6.9 11.6,10.5 9,10.5 Z"/>
+                <local:Sign x:Name="DriveCloudPulse" Data="{Binding Data, ElementName=DriveCloud}" Opacity="0"
+                      Stroke="{DynamicResource Secondary}" StrokeThickness="1.35" Join="Round"/>
+                <Grid x:Name="DriveCloudAlert" IsVisible="False">
+                  <Line StartPoint="1.5,2.5" EndPoint="10.5,11.5" Stroke="{DynamicResource BarBack}" StrokeThickness="3.2" StrokeLineCap="Round"/>
+                  <Line StartPoint="1.5,2.5" EndPoint="10.5,11.5" Stroke="{DynamicResource Danger}" StrokeThickness="1.35" StrokeLineCap="Round"/>
+                </Grid>
+              </Grid>
+              <Button x:Name="DriveRefresh" Theme="{StaticResource BareButton}" Margin="7,0,0,0" VerticalAlignment="Center" Click="DriveRefresh_Click">
+                <Grid Width="10" Height="14" Background="Transparent">
+                  <local:Sign Stroke="{Binding Foreground, ElementName=DriveRefresh}" StrokeThickness="1.15"
+                        Cap="Round" Join="Round"
+                        x:Name="RefreshSign" RenderTransformOrigin="5,7" Data="M8.5,7.8 A3.6,3.6 0 1 1 8.2,5.35 M8.2,3 V5.35 H5.85"/>
+                </Grid>
+              </Button>
+            </StackPanel>
+          </StackPanel>
+        </Grid>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+          <TextBlock x:Name="StatusText" Foreground="{DynamicResource Muted}" MaxWidth="360" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+          <ToggleButton x:Name="AutoSwitch" Theme="{StaticResource SwitchToggle}" Margin="18,0,0,0" FontSize="12" Click="Pause_Click"/>
+          <StackPanel x:Name="CpuLight" Orientation="Horizontal" Background="Transparent" Margin="18,0,0,0">
+            <Grid Width="8" Height="8" VerticalAlignment="Center" Margin="0,1,0,0">
+              <Ellipse x:Name="CpuDot" Width="8" Height="8" Fill="{DynamicResource StatusIdle}"/>
+              <Ellipse x:Name="CpuGlow" Width="8" Height="8" Fill="{DynamicResource Secondary}" Opacity="0"/>
+              <TextBlock x:Name="CpuX" Text="✕" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource Danger}" IsVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0"/>
+            </Grid>
+            <TextBlock Text="CPU" Margin="5,0,0,0" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+          </StackPanel>
+          <StackPanel x:Name="GpuLight" Orientation="Horizontal" Background="Transparent" Margin="12,0,0,0">
+            <Grid Width="8" Height="8" VerticalAlignment="Center" Margin="0,1,0,0">
+              <Ellipse x:Name="GpuDot" Width="8" Height="8" Fill="{DynamicResource StatusIdle}"/>
+              <Ellipse x:Name="GpuGlow" Width="8" Height="8" Fill="{DynamicResource Secondary}" Opacity="0"/>
+              <TextBlock x:Name="GpuX" Text="✕" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource Danger}" IsVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0"/>
+            </Grid>
+            <TextBlock Text="GPU" Margin="5,0,0,0" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+          </StackPanel>
+          <StackPanel x:Name="CloudLight" Orientation="Horizontal" Background="Transparent" Margin="12,0,0,0">
+            <Grid Width="8" Height="8" VerticalAlignment="Center" Margin="0,1,0,0">
+              <Ellipse x:Name="CloudDot" Width="8" Height="8" Fill="{DynamicResource StatusIdle}"/>
+              <Ellipse x:Name="CloudGlow" Width="8" Height="8" Fill="{DynamicResource Secondary}" Opacity="0"/>
+              <TextBlock x:Name="CloudX" Text="✕" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource Danger}" IsVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0"/>
+            </Grid>
+            <TextBlock Text="Cloud" Margin="5,0,0,0" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+          </StackPanel>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- Dims the window while the settings sheet is open -->
+    <Border x:Name="Scrim" Grid.RowSpan="4" Background="{DynamicResource Scrim}" IsVisible="False"/>
+    <!-- The settings: a sheet on the right side. On Windows it is a window of its own that follows this one; here it is a part of it. -->
+    <Panel x:Name="SheetHost" Grid.RowSpan="4" HorizontalAlignment="Right" IsVisible="False"/>
+  </Grid>
+</Window>
