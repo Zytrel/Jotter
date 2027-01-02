@@ -12,7 +12,7 @@ public sealed record WelcomeChoice(TranscribeWay Way, string Folder);
 public sealed partial class MainPresenter
 {
     /// <summary>The audio folder offered to a new installation: "Jotter" in the user's documents.</summary>
-    static string DefaultFolder() => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Jotter");
+    static string DefaultFolder() => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments, Environment.SpecialFolderOption.DoNotVerify), "Jotter");
 
     /// <summary>
     /// Asks a new installation once. Until "Get started" nothing is created or read; a page that was closed comes again at the

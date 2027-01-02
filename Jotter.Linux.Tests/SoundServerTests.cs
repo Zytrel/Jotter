@@ -93,13 +93,13 @@ public sealed class SoundServerTests(SoundServer server) : InFolder, IClassFixtu
     [Fact] public async Task Silence_is_left_out_and_double_speed_takes_half_the_time()
     {
         using var p = new PulsePlayer().Open(Tones(), 2);
-        p.Skips = [new Pause(1, 5)];
+        p.Skips = [new Pause(1000, 5000)];   // milliseconds
         var clock = Stopwatch.StartNew();
         var end = new TaskCompletionSource();
         p.Stopped += () => end.TrySetResult();
         p.Play();
         await end.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        Assert.InRange(clock.Elapsed.TotalSeconds, 0.8, 3.2);   // two seconds of sound are left, heard in one
+        Assert.InRange(clock.Elapsed.TotalSeconds, 0.8, 1.9);   // two seconds of sound are left, heard in one
         Assert.InRange(p.Position.TotalSeconds, 5.6, 6.01);
     }
 

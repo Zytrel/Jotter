@@ -34,22 +34,58 @@ public sealed class PulseRecorder : IAudioRecorder
 
     public IDisposable WatchMicrophones(Action changed) => new Watch(changed);
 
+    /// <summary>The sound server may start after Jotter, or start anew (an update of PipeWire): the watch then finds it again.</summary>
     sealed class Watch : IDisposable
     {
-        readonly PulseConnection server = new();
+        static readonly TimeSpan Pause = TimeSpan.FromSeconds(5);
+        readonly Action changed;
         readonly Pulse.Event heard;
+        readonly Timer timer;
+        readonly object gate = new();
+        PulseConnection? server;
+        bool disposed;
 
         public Watch(Action changed)
         {
+            this.changed = changed;
             heard = (_, _, _, _) => changed();
-            server.Locked(() =>
-            {
-                Pulse.pa_context_set_subscribe_callback(server.Context, heard, IntPtr.Zero);
-                PulseConnection.Forget(Pulse.pa_context_subscribe(server.Context, Pulse.SourceChanges, IntPtr.Zero, IntPtr.Zero));
-            });
+            try { server = Connect(); }
+            catch (IOException ex) { Log.Info("Microphones are watched once there is a sound server: " + ex.Message); }
+            timer = new Timer(_ => Look(), null, Pause, Pause);
         }
 
-        public void Dispose() { server.Dispose(); GC.KeepAlive(heard); }
+        PulseConnection Connect()
+        {
+            var made = new PulseConnection();
+            made.Locked(() =>
+            {
+                Pulse.pa_context_set_subscribe_callback(made.Context, heard, IntPtr.Zero);
+                PulseConnection.Forget(Pulse.pa_context_subscribe(made.Context, Pulse.SourceChanges, IntPtr.Zero, IntPtr.Zero));
+            });
+            return made;
+        }
+
+        void Look()
+        {
+            if (!Monitor.TryEnter(gate)) return;   // the last look still waits for the server
+            try
+            {
+                if (disposed || server is { } there && !there.Locked(() => there.Gone)) return;
+                server?.Dispose();
+                server = null;
+                server = Connect();
+            }
+            catch (IOException) { return; }   // still none
+            finally { Monitor.Exit(gate); }
+            changed();
+        }
+
+        public void Dispose()
+        {
+            timer.Dispose();
+            lock (gate) { disposed = true; server?.Dispose(); server = null; }
+            GC.KeepAlive(heard);
+        }
     }
 
     public IMicrophoneCapture Open(string microphoneId, int sampleRate) => new Capture(microphoneId, sampleRate);
@@ -114,7 +150,8 @@ public sealed class PulseRecorder : IAudioRecorder
             server.Signal();
             if (!started || closing || Pulse.pa_stream_get_state(stream) is not (Pulse.StreamFailed or Pulse.StreamTerminated)) return;
             started = false;
-            Ended?.Invoke(new IOException("The microphone is gone."));
+            // On a thread of its own: whoever listens may close the microphone right there, which this thread must not do (libpulse ends the app).
+            Task.Run(() => { if (!closing) Ended?.Invoke(new IOException("The microphone is gone.")); });
         }
 
         unsafe void Arrived()

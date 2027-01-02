@@ -155,6 +155,17 @@ dotnet publish Jotter.App -c Release -r win-x64 --self-contained false -o out
 
 Der GitHub-Actions-Workflow (`.github/workflows/build.yml`) macht dasselbe (Test, Publish) bei jedem Push auf `main` und bei jedem Pull Request und lässt sich auch manuell starten: Reiter Actions, Build, Run workflow. Er lädt den veröffentlichten Ordner als Artefakt `Jotter-win-x64` hoch (3 Tage aufbewahrt). Er legt nie Tags oder Releases an. Die GPU-Transkription selbst läuft nur auf einem PC mit Grafikkarte.
 
+### Linux (in Vorbereitung)
+
+Die Linux-App läuft, es gibt aber noch kein Paket und keine automatischen Updates; bis dahin wird sie aus dem Quelltext gebaut (.NET-10-SDK, x64):
+
+```
+dotnet publish Jotter.App.Linux -c Release -r linux-x64 --self-contained false -o out-linux
+./out-linux/Jotter
+```
+
+Sie braucht FFmpeg (`ffmpeg` und `ffprobe`) und einen Soundserver mit PulseAudio-Schnittstelle (PulseAudio, oder PipeWire mit `pipewire-pulse`). API-Schlüssel und die Google-Anmeldung liegen im Schlüsselbund des Desktops (GNOME Keyring, KWallet oder ein anderer mit Secret-Service-Schnittstelle); ohne Schlüsselbund werden sie nicht gespeichert. Das Tray-Symbol braucht einen Desktop, der Statussymbole zeigt (StatusNotifierItem). Alles andere ist wie in der Windows-App.
+
 ## Aufbau
 
 Ein Repository, mehrere Apps:
@@ -163,8 +174,11 @@ Ein Repository, mehrere Apps:
 - `Jotter.Local`: die lokalen Modelle (Whisper und llama.cpp) mit ihren nativen Laufzeiten
 - `Jotter.LocalAI`: `Jotter.LocalAI.exe`, der Hilfsprozess, in dem die lokalen Modelle laufen, neben `Jotter.App.exe`
 - `Jotter.App`: die Windows-App (WPF-Oberfläche, Tray, Audio-Dekodierung und -Normalisierung mit NAudio, DPAPI)
-- `Jotter.Avalonia`: minimaler plattformübergreifender UI-Beweis (Liste und Transkript, läuft unter Linux)
-- `Jotter.Tests`: Unit-Tests
+- `Jotter.Desktop`: was die Windows- und die Linux-App tun, ohne Oberfläche
+- `Jotter.App.Linux`: die Linux-App (Avalonia-Oberfläche), eins zu eins nach der Windows-App gebaut
+- `Jotter.Linux`: was Linux auf eigene Art macht (Soundserver, FFmpeg, Papierkorb, Schlüsselbund, Autostart)
+- `Jotter.LocalAI.Linux`: der Hilfsprozess für die lokalen Modelle unter Linux
+- `Jotter.Tests`, `Jotter.Linux.Tests`: Unit-Tests; `Jotter.App.Tests`, `Jotter.App.Linux.Tests`: Tests, die die echten Fenster öffnen und bedienen
 - `android/`: Android-App (Kotlin, Jetpack Compose)
 - `wear/`: Wear-OS-Rekorder, der Aufnahmen an die Android-App übergibt
 - `testdata/shared/`: Testfälle, die beide Apps ausführen (Namen, Notiz-IDs, Audio-Regeln, Drive-Abgleich), siehe dortiges [README](testdata/shared/README.md) (englisch)

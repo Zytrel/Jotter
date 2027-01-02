@@ -1,7 +1,7 @@
 namespace Jotter.Desktop;
 
 /// <summary>Minimal English/German UI localization. English is the default.</summary>
-public static class Strings
+public static partial class Strings
 {
     public static string Language { get; set; } = "en";
 
@@ -545,7 +545,7 @@ public static class Strings
 
     public static string Get(string key, params object[] args)
     {
-        var (en, de) = T[key];
+        var (en, de) = ForLinux && Linux.TryGetValue(key, out var own) ? own : T[key];
         var s = Language == "de" ? de : en;
         return args.Length == 0 ? s : string.Format(s, args);
     }

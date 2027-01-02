@@ -63,9 +63,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      # The shared Avalonia UI must compile on Windows and Linux.
-      - name: Build Avalonia UI
-        run: dotnet build Jotter.Avalonia -c Release
+      # The same windows on Linux, drawn without a screen (see Jotter.App.Linux.Tests).
+      - name: Test the windows (Linux)
+        if: runner.os == 'Linux'
+        run: dotnet test Jotter.App.Linux.Tests -c Release --logger "console;verbosity=normal"
+        env:
+          JOTTER_UITEST_SHOTS: ${{ runner.temp }}/jotter-window-screenshots
+
+      - name: Keep the window pictures (Linux)
+        if: runner.os == 'Linux' && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: window-screenshots-linux
+          path: ${{ runner.temp }}/jotter-window-screenshots
+          if-no-files-found: ignore
+          retention-days: 14
 
   build:
     needs: test

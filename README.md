@@ -156,6 +156,17 @@ dotnet publish Jotter.App -c Release -r win-x64 --self-contained false -o out
 
 The GitHub Actions workflow (`.github/workflows/build.yml`) does the same (test, publish) on every push to `main` and on every pull request, and can also be started manually: Actions tab, Build, Run workflow. It uploads the published folder as the artifact `Jotter-win-x64` (kept 3 days). It never creates tags or releases. GPU transcription itself only runs on a PC with a graphics card.
 
+### Linux (in preparation)
+
+The Linux app works, but there is no package and no automatic update yet; for now it is built from source (.NET 10 SDK, x64):
+
+```
+dotnet publish Jotter.App.Linux -c Release -r linux-x64 --self-contained false -o out-linux
+./out-linux/Jotter
+```
+
+It needs FFmpeg (`ffmpeg` and `ffprobe`) and a sound server with the PulseAudio interface (PulseAudio, or PipeWire with `pipewire-pulse`). API keys and the Google sign-in are kept in the keyring of the desktop (GNOME Keyring, KWallet or another one with the Secret Service interface); without a keyring they are not saved. The tray icon needs a desktop that shows status icons (StatusNotifierItem). Everything else is as in the Windows app.
+
 ## Layout
 
 One repository, several apps:
@@ -164,8 +175,11 @@ One repository, several apps:
 - `Jotter.Local`: the local models (Whisper and llama.cpp) with their native runtimes
 - `Jotter.LocalAI`: `Jotter.LocalAI.exe`, the helper process the local models run in, next to `Jotter.App.exe`
 - `Jotter.App`: the Windows app (WPF UI, tray, audio decoding/normalization with NAudio, DPAPI)
-- `Jotter.Avalonia`: minimal cross-platform UI proof (list and transcript, runs on Linux)
-- `Jotter.Tests`: unit tests
+- `Jotter.Desktop`: what the Windows and the Linux app do, without any UI
+- `Jotter.App.Linux`: the Linux app (Avalonia UI), rebuilt one to one after the Windows app
+- `Jotter.Linux`: what Linux does in its own way (sound server, FFmpeg, trash, keyring, autostart)
+- `Jotter.LocalAI.Linux`: the helper process for the local models on Linux
+- `Jotter.Tests`, `Jotter.Linux.Tests`: unit tests; `Jotter.App.Tests`, `Jotter.App.Linux.Tests`: tests that open and use the real windows
 - `android/`: Android app (Kotlin, Jetpack Compose)
 - `wear/`: Wear OS recorder that hands recordings to the Android app
 - `testdata/shared/`: test cases both apps run (names, note ids, audio rules, Drive sync), see its [README](testdata/shared/README.md)

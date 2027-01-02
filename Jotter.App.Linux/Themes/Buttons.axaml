@@ -1,0 +1,453 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:Jotter.App">
+  <!-- The buttons of the main window, in both looks: the counterpart of the styles at the top of Jotter.App/MainWindow.xaml. Same names, same sizes. -->
+
+  <!-- Button that only shows its icon (while the mouse is over it on a disc, in the look "Modern" on a square with round corners); the icon takes the button's foreground. -->
+  <ControlTheme x:Key="IconButton" TargetType="Button">
+    <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+    <Setter Property="Width" Value="34"/>
+    <Setter Property="Height" Value="34"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="FocusAdorner" Value="{x:Null}"/>
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Name="B" Background="Transparent" CornerRadius="{DynamicResource IconRadius}">
+          <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:pointerover /template/ Border#B"><Setter Property="Background" Value="{DynamicResource Hover}"/></Style>
+    <Style Selector="^:focus-visible /template/ Border#B"><Setter Property="Background" Value="{DynamicResource Hover}"/></Style>
+    <Style Selector="^:disabled"><Setter Property="Opacity" Value="0.4"/></Style>
+  </ControlTheme>
+
+  <!-- Like IconButton, red while the mouse is over it (delete). -->
+  <ControlTheme x:Key="DangerIconButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
+    <Style Selector="^:pointerover"><Setter Property="Foreground" Value="{DynamicResource Danger}"/></Style>
+  </ControlTheme>
+
+  <!-- The star of a list entry. Unseen it keeps its room, so the title does not move when it shows up (see MainWindow.axaml for when it shows). -->
+  <ControlTheme x:Key="StarButton" TargetType="Button">
+    <Setter Property="Width" Value="28"/>
+    <Setter Property="Height" Value="28"/>
+    <Setter Property="Margin" Value="8,0,-4,0"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="FocusAdorner" Value="{x:Null}"/>
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="Transparent">
+          <local:Sign Name="Star" Width="17" Height="16" Stretch="Uniform" Stroke="{DynamicResource Muted}" StrokeThickness="1.4" Join="Round"
+                      Data="M12,2 L15.09,8.63 L22,9.24 L16.54,13.97 L18.18,21 L12,17.27 L5.82,21 L7.46,13.97 L2,9.24 L9.19,8.63 Z"/>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^.starred /template/ local|Sign#Star"><Setter Property="Fill" Value="{DynamicResource Secondary}"/><Setter Property="Stroke" Value="{DynamicResource Secondary}"/></Style>
+  </ControlTheme>
+
+  <!-- The bin of a list entry, right of the star: only while the mouse is over the entry, and never on a starred note (a star
+       protects from deleting). RowBin shows it and gives it its room; a starred note has none, so its star sits at the edge. -->
+  <ControlTheme x:Key="RowDeleteButton" TargetType="Button">
+    <Setter Property="Width" Value="24"/>
+    <Setter Property="Height" Value="28"/>
+    <Setter Property="Margin" Value="4,0,-4,0"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="FocusAdorner" Value="{x:Null}"/>
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="Transparent">
+          <local:Sign Name="Bin" Width="13" Height="15" Stretch="Uniform" Stroke="{DynamicResource Muted}" StrokeThickness="1.4" Cap="Round" Join="Round" HorizontalAlignment="Center" VerticalAlignment="Center"
+                      Data="M1,3.5 H13 M4.8,3.5 V1 H9.2 V3.5 M2.6,3.5 L3.4,14 H10.6 L11.4,3.5 M5.6,6.5 V11 M8.4,6.5 V11"/>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:pointerover /template/ local|Sign#Bin"><Setter Property="Stroke" Value="{DynamicResource Danger}"/></Style>
+  </ControlTheme>
+
+  <!-- Quiet text button in a pill, in the look "Modern" with round corners (re-transcribe, retry; in the look "Modern" also back/forward 5 s). -->
+  <ControlTheme x:Key="GhostButton" TargetType="Button">
+    <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+    <Setter Property="BorderBrush" Value="Transparent"/>
+    <Setter Property="Height" Value="32"/>
+    <Setter Property="Padding" Value="12,0"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="FocusAdorner" Value="{x:Null}"/>
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Name="B" Background="Transparent" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource PillRadius}" Padding="{TemplateBinding Padding}">
+          <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:pointerover"><Setter Property="Foreground" Value="{DynamicResource Text}"/></Style>
+    <Style Selector="^:pointerover /template/ Border#B"><Setter Property="Background" Value="{DynamicResource Hover}"/></Style>
+    <Style Selector="^:focus-visible /template/ Border#B"><Setter Property="Background" Value="{DynamicResource Hover}"/></Style>
+    <Style Selector="^:disabled"><Setter Property="Opacity" Value="0.4"/></Style>
+  </ControlTheme>
+
+  <!-- The one gold button: play / pause. The class "playing" lets a ring run outward. -->
+  <ControlTheme x:Key="RoundButton" TargetType="Button">
+    <Setter Property="Foreground" Value="{DynamicResource OnPrimaryFill}"/>
+    <Setter Property="Width" Value="46"/>
+    <Setter Property="Height" Value="46"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="ClipToBounds" Value="False"/>
+    <Setter Property="FocusAdorner" Value="{x:Null}"/>
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Panel Name="Root">
+          <!-- Resting hairline ring and the ring that runs outward while playing. -->
+          <Ellipse Stroke="{DynamicResource Primary}" StrokeThickness="1" Opacity="0.35" Margin="-4"/>
+          <Ellipse Name="Pulse" Stroke="{DynamicResource Primary}" StrokeThickness="2" Margin="-4" Opacity="0"/>
+          <Ellipse Name="E" Fill="{DynamicResource PrimaryFill}" Effect="{DynamicResource RoundShadow}"/>
+          <!-- Soft light from above and a darker edge below, so the gold reads as a lit disc in both themes. -->
+          <Ellipse>
+            <Ellipse.Fill>
+              <LinearGradientBrush StartPoint="50%,0%" EndPoint="50%,100%">
+                <GradientStop Color="#40FFFFFF" Offset="0"/><GradientStop Color="#00FFFFFF" Offset="0.5"/><GradientStop Color="#2E000000" Offset="1"/>
+              </LinearGradientBrush>
+            </Ellipse.Fill>
+          </Ellipse>
+          <Ellipse StrokeThickness="1.5" Margin="0.75" Stroke="{DynamicResource FillRim}"/>
+          <Ellipse Name="Ring" Stroke="{DynamicResource Text}" StrokeThickness="2" Margin="-4" IsVisible="False"/>
+          <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Panel>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:pointerover /template/ Ellipse#E"><Setter Property="Opacity" Value="0.88"/></Style>
+    <Style Selector="^:pressed /template/ Panel#Root"><Setter Property="RenderTransform" Value="scale(0.92)"/></Style>
+    <Style Selector="^:focus-visible /template/ Ellipse#Ring"><Setter Property="IsVisible" Value="True"/></Style>
+    <Style Selector="^:disabled"><Setter Property="Opacity" Value="0.35"/></Style>
+    <Style Selector="^.playing /template/ Ellipse#Pulse">
+      <Style.Animations>
+        <Animation Duration="0:0:1.8" IterationCount="INFINITE">
+          <KeyFrame Cue="0%"><Setter Property="Opacity" Value="0.5"/><Setter Property="ScaleTransform.ScaleX" Value="1"/><Setter Property="ScaleTransform.ScaleY" Value="1"/></KeyFrame>
+          <KeyFrame Cue="100%"><Setter Property="Opacity" Value="0"/><Setter Property="ScaleTransform.ScaleX" Value="1.08"/><Setter Property="ScaleTransform.ScaleY" Value="1.08"/></KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+  </ControlTheme>
+
+  <!-- Look "Classic": the small round buttons beside the big gold one (back / forward 5 s, discard and save a recording), as on
+       the watch: a curved disc with a fine gold rim, a soft shadow and a gold sign. They sink a little when pressed. -->
+  <ControlTheme x:Key="SideButton" TargetType="Button">
+    <Setter Property="Foreground" Value="{DynamicResource DiscSign}"/>
+    <Setter Property="Width" Value="36"/>
+    <Setter Property="Height" Value="36"/>
+    <Setter Property="Margin" Value="2,0"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="ClipToBounds" Value="False"/>
+    <Setter Property="FocusAdorner" Value="{x:Null}"/>
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Panel Name="Root">
+          <Ellipse Name="Disc" Fill="{DynamicResource Disc}" Effect="{DynamicResource DiscShadow}"/>
+          <Ellipse Name="Rim" Stroke="{DynamicResource Primary}" StrokeThickness="1" Opacity="{DynamicResource DiscRim}"/>
+          <Ellipse Name="Ring" Stroke="{DynamicResource Text}" StrokeThickness="2" Margin="-3" IsVisible="False"/>
+          <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Panel>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:pointerover /template/ Ellipse#Rim"><Setter Property="Opacity" Value="0.9"/></Style>
+    <Style Selector="^:pressed /template/ Ellipse#Disc"><Setter Property="Fill" Value="{DynamicResource DiscPressed}"/></Style>
+    <Style Selector="^:pressed /template/ Panel#Root"><Setter Property="RenderTransform" Value="scale(0.92)"/></Style>
+    <Style Selector="^:focus-visible /template/ Ellipse#Ring"><Setter Property="IsVisible" Value="True"/></Style>
+    <Style Selector="^:disabled"><Setter Property="Opacity" Value="0.4"/></Style>
+  </ControlTheme>
+  <ControlTheme x:Key="LargeSideButton" TargetType="Button" BasedOn="{StaticResource SideButton}">
+    <Setter Property="Width" Value="56"/>
+    <Setter Property="Height" Value="56"/>
+    <Setter Property="Margin" Value="0"/>
+  </ControlTheme>
+
+  <!-- Look "Modern": the two buttons beside the pause button of a recording, a gold sign in a thin gold rim. -->
+  <ControlTheme x:Key="RimButton" TargetType="Button">
+    <Setter Property="Width" Value="56"/>
+    <Setter Property="Height" Value="56"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="FocusAdorner" Value="{x:Null}"/>
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Name="B" Background="Transparent" BorderBrush="{DynamicResource Primary}" BorderThickness="1.2" CornerRadius="16">
+          <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:pointerover /template/ Border#B"><Setter Property="Background" Value="{DynamicResource Selected}"/></Style>
+    <Style Selector="^:focus-visible /template/ Border#B"><Setter Property="Background" Value="{DynamicResource Selected}"/></Style>
+    <Style Selector="^:disabled"><Setter Property="Opacity" Value="0.35"/></Style>
+  </ControlTheme>
+
+  <!-- Add audio files: a little brother of the record button, a disc in a gold ring. A little less high than the filters beside it (26):
+       with its bright ring and shadow it looks as high as they do. "Modern" has higher filters, see ApplyLook. -->
+  <ControlTheme x:Key="AddAudioButton" TargetType="Button">
+    <Setter Property="Foreground" Value="{DynamicResource PrimarySign}"/>
+    <Setter Property="Width" Value="24"/>
+    <Setter Property="Height" Value="24"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="ClipToBounds" Value="False"/>
+    <Setter Property="FocusAdorner" Value="{x:Null}"/>
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Panel Name="Root">
+          <Ellipse Name="Disc" Fill="{DynamicResource Disc}" Stroke="{DynamicResource PrimaryRim}" StrokeThickness="1.2" Effect="{DynamicResource DiscShadow}"/>
+          <Ellipse Name="Ring" Stroke="{DynamicResource Text}" StrokeThickness="2" Margin="-3" IsVisible="False"/>
+          <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Panel>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:pointerover /template/ Ellipse#Disc"><Setter Property="Fill" Value="{DynamicResource DiscPressed}"/></Style>
+    <Style Selector="^:pressed /template/ Panel#Root"><Setter Property="RenderTransform" Value="scale(0.92)"/></Style>
+    <Style Selector="^:focus-visible /template/ Ellipse#Ring"><Setter Property="IsVisible" Value="True"/></Style>
+    <Style Selector="^:disabled"><Setter Property="Opacity" Value="0.4"/></Style>
+  </ControlTheme>
+
+  <!-- "Save changes" under an edited transcript and behind an edited title: gold, so an open edit is hard to miss. -->
+  <ControlTheme x:Key="SaveButton" TargetType="Button">
+    <Setter Property="Foreground" Value="{DynamicResource OnPrimaryFill}"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="Height" Value="32"/>
+    <Setter Property="Padding" Value="16,0"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="Focusable" Value="False"/>
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Name="B" Background="{DynamicResource PrimaryFill}" CornerRadius="{DynamicResource FieldRadius}" Padding="{TemplateBinding Padding}">
+          <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:pointerover /template/ Border#B"><Setter Property="Opacity" Value="0.88"/></Style>
+  </ControlTheme>
+
+  <!-- Filter pill in the list header ("Unread 3", ">2m"): outlined, gold outline while on. -->
+  <ControlTheme x:Key="PillToggle" TargetType="ToggleButton">
+    <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="FocusAdorner" Value="{x:Null}"/>
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Name="B" Height="26" Padding="10,0" CornerRadius="13" BorderThickness="1" BorderBrush="{DynamicResource Line}" Background="Transparent">
+          <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" VerticalAlignment="Center"/>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:pointerover /template/ Border#B"><Setter Property="Background" Value="{DynamicResource Hover}"/></Style>
+    <Style Selector="^:checked">
+      <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+      <Style Selector="^ /template/ Border#B"><Setter Property="BorderBrush" Value="{DynamicResource Primary}"/><Setter Property="Background" Value="{DynamicResource Selected}"/></Style>
+    </Style>
+    <Style Selector="^:focus-visible /template/ Border#B"><Setter Property="BorderBrush" Value="{DynamicResource PrimaryText}"/></Style>
+  </ControlTheme>
+
+  <!-- Filter for starred notes, right of the "Unread" pill: a round outlined button with the star of the list entries. -->
+  <ControlTheme x:Key="StarToggle" TargetType="ToggleButton">
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="FocusAdorner" Value="{x:Null}"/>
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Name="B" Width="34" Height="26" CornerRadius="13" BorderThickness="1" BorderBrush="{DynamicResource Line}" Background="Transparent">
+          <local:Sign Name="Star" Width="14" Height="13" Stretch="Uniform" Stroke="{DynamicResource Muted}" StrokeThickness="1.3" Join="Round" HorizontalAlignment="Center" VerticalAlignment="Center"
+                      Data="M12,2 L15.09,8.63 L22,9.24 L16.54,13.97 L18.18,21 L12,17.27 L5.82,21 L7.46,13.97 L2,9.24 L9.19,8.63 Z"/>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:pointerover /template/ Border#B"><Setter Property="Background" Value="{DynamicResource Hover}"/></Style>
+    <Style Selector="^:checked /template/ Border#B"><Setter Property="BorderBrush" Value="{DynamicResource Primary}"/><Setter Property="Background" Value="{DynamicResource Selected}"/></Style>
+    <Style Selector="^:checked /template/ local|Sign#Star"><Setter Property="Fill" Value="{DynamicResource Secondary}"/><Setter Property="Stroke" Value="{DynamicResource Secondary}"/></Style>
+    <Style Selector="^:focus-visible /template/ Border#B"><Setter Property="BorderBrush" Value="{DynamicResource PrimaryText}"/></Style>
+  </ControlTheme>
+
+  <!-- Look "Modern": filters over the list, gold while on. -->
+  <ControlTheme x:Key="FilterChip" TargetType="ToggleButton">
+    <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="Margin" Value="0,0,5,7"/>
+    <Setter Property="FocusAdorner" Value="{x:Null}"/>
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Name="B" Height="28" Padding="9,0" CornerRadius="9" BorderThickness="1" BorderBrush="{DynamicResource ChipLine}" Background="Transparent">
+          <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" VerticalAlignment="Center"/>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:pointerover /template/ Border#B"><Setter Property="Background" Value="{DynamicResource Hover}"/></Style>
+    <Style Selector="^:checked">
+      <Setter Property="Foreground" Value="{DynamicResource OnPrimaryFill}"/>
+      <Style Selector="^ /template/ Border#B"><Setter Property="BorderBrush" Value="{DynamicResource Primary}"/><Setter Property="Background" Value="{DynamicResource PrimaryFill}"/></Style>
+    </Style>
+    <Style Selector="^:focus-visible /template/ Border#B"><Setter Property="BorderBrush" Value="{DynamicResource Text}"/></Style>
+  </ControlTheme>
+
+  <!-- Look "Modern": what can be done with the open recording ("Normalize volume"). -->
+  <ControlTheme x:Key="ActionChip" TargetType="Button">
+    <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="Margin" Value="0,0,8,8"/>
+    <Setter Property="FocusAdorner" Value="{x:Null}"/>
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Name="B" Height="28" Padding="12,0" CornerRadius="9" BorderThickness="1" BorderBrush="{DynamicResource ChipLine}" Background="Transparent">
+          <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" VerticalAlignment="Center"/>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:pointerover /template/ Border#B"><Setter Property="Background" Value="{DynamicResource Hover}"/></Style>
+    <Style Selector="^:focus-visible /template/ Border#B"><Setter Property="BorderBrush" Value="{DynamicResource PrimaryText}"/></Style>
+    <Style Selector="^:disabled"><Setter Property="Opacity" Value="0.4"/></Style>
+  </ControlTheme>
+
+  <!-- Look "Modern": a plain gold square with round corners (play / pause); the ring runs outward while playing, as in RoundButton. The corner
+       belongs to the button, so that one of another size can bring its own. -->
+  <ControlTheme x:Key="SquareButton" TargetType="Button">
+    <Setter Property="Foreground" Value="{DynamicResource OnPrimaryFill}"/>
+    <Setter Property="Width" Value="52"/>
+    <Setter Property="Height" Value="52"/>
+    <Setter Property="CornerRadius" Value="15"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="ClipToBounds" Value="False"/>
+    <Setter Property="FocusAdorner" Value="{x:Null}"/>
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Panel>
+          <Border Name="Pulse" BorderBrush="{DynamicResource Primary}" BorderThickness="2" Margin="-4" Opacity="0" CornerRadius="{Binding CornerRadius, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static local:RingCorner.Of}}"/>
+          <Border Name="E" Background="{DynamicResource PrimaryFill}" CornerRadius="{TemplateBinding CornerRadius}"/>
+          <Border Name="Ring" BorderBrush="{DynamicResource Text}" BorderThickness="2" Margin="-4" IsVisible="False" CornerRadius="{Binding CornerRadius, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static local:RingCorner.Of}}"/>
+          <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Panel>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:pointerover /template/ Border#E"><Setter Property="Opacity" Value="0.88"/></Style>
+    <Style Selector="^:focus-visible /template/ Border#Ring"><Setter Property="IsVisible" Value="True"/></Style>
+    <Style Selector="^:disabled"><Setter Property="Opacity" Value="0.35"/></Style>
+    <Style Selector="^.playing /template/ Border#Pulse">
+      <Style.Animations>
+        <Animation Duration="0:0:1.8" IterationCount="INFINITE">
+          <KeyFrame Cue="0%"><Setter Property="Opacity" Value="0.5"/><Setter Property="ScaleTransform.ScaleX" Value="1"/><Setter Property="ScaleTransform.ScaleY" Value="1"/></KeyFrame>
+          <KeyFrame Cue="100%"><Setter Property="Opacity" Value="0"/><Setter Property="ScaleTransform.ScaleX" Value="1.08"/><Setter Property="ScaleTransform.ScaleY" Value="1.08"/></KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+  </ControlTheme>
+
+  <!-- Look "Modern": the record button says what it does. -->
+  <ControlTheme x:Key="RecordPill" TargetType="Button">
+    <Setter Property="Foreground" Value="{DynamicResource OnPrimaryFill}"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="ClipToBounds" Value="False"/>
+    <Setter Property="FocusAdorner" Value="{x:Null}"/>
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Panel>
+          <Border Name="B" Background="{DynamicResource PrimaryFill}" CornerRadius="15" Effect="{DynamicResource PillShadow}"/>
+          <Border Name="Ring" BorderBrush="{DynamicResource Text}" BorderThickness="2" CornerRadius="17" Margin="-3" IsVisible="False"/>
+          <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" Margin="20,0" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Panel>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:pointerover /template/ Border#B"><Setter Property="Opacity" Value="0.9"/></Style>
+    <Style Selector="^:focus-visible /template/ Border#Ring"><Setter Property="IsVisible" Value="True"/></Style>
+    <Style Selector="^:disabled"><Setter Property="Opacity" Value="0.35"/></Style>
+  </ControlTheme>
+
+  <!-- On/off switch with its label in front (auto-transcribe). -->
+  <ControlTheme x:Key="SwitchToggle" TargetType="ToggleButton">
+    <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="FocusAdorner" Value="{x:Null}"/>
+    <Setter Property="Template">
+      <ControlTemplate>
+        <StackPanel Orientation="Horizontal" Background="Transparent">
+          <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+          <local:SwitchTrack Width="32" Height="18" VerticalAlignment="Center" IsOn="{TemplateBinding IsChecked}"
+                             TrackOff="{DynamicResource Line}" TrackOn="{DynamicResource Primary}" KnobOff="{DynamicResource Muted}" KnobOn="{DynamicResource OnPrimary}"/>
+        </StackPanel>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:focus-visible"><Setter Property="Foreground" Value="{DynamicResource Text}"/></Style>
+  </ControlTheme>
+
+  <!-- The small x that clears the search. -->
+  <ControlTheme x:Key="ClearButton" TargetType="Button">
+    <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+    <Setter Property="Width" Value="20"/>
+    <Setter Property="Height" Value="20"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="Focusable" Value="False"/>
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Name="B" CornerRadius="10" Background="Transparent">
+          <local:Sign Stroke="{TemplateBinding Foreground}" StrokeThickness="1.5" Cap="Round" Data="M0,0 L7,7 M7,0 L0,7" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:pointerover"><Setter Property="Foreground" Value="{DynamicResource Text}"/></Style>
+    <Style Selector="^:pointerover /template/ Border#B"><Setter Property="Background" Value="{DynamicResource Hover}"/></Style>
+  </ControlTheme>
+
+  <!-- The refresh sign in the status line: nothing but its sign. -->
+  <ControlTheme x:Key="BareButton" TargetType="Button">
+    <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="FocusAdorner" Value="{x:Null}"/>
+    <Setter Property="Template"><ControlTemplate><ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}"/></ControlTemplate></Setter>
+    <Style Selector="^:pointerover"><Setter Property="Foreground" Value="{DynamicResource PrimaryText}"/></Style>
+    <Style Selector="^:focus-visible"><Setter Property="Foreground" Value="{DynamicResource PrimaryText}"/></Style>
+  </ControlTheme>
+
+  <!-- ==== The list of notes ==== -->
+  <ControlTheme x:Key="NotesListTheme" TargetType="ListBox">
+    <Setter Property="FocusAdorner" Value="{x:Null}"/>
+    <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+    <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto"/>
+    <Setter Property="Template">
+      <ControlTemplate>
+        <ScrollViewer Name="PART_ScrollViewer" Background="Transparent" HorizontalScrollBarVisibility="{TemplateBinding (ScrollViewer.HorizontalScrollBarVisibility)}" VerticalScrollBarVisibility="{TemplateBinding (ScrollViewer.VerticalScrollBarVisibility)}">
+          <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}"/>
+        </ScrollViewer>
+      </ControlTemplate>
+    </Setter>
+  </ControlTheme>
+
+  <!-- List entries: a rounded field, tinted gold for the selected note. The heading of a day stands over its first entry (see NoteListBox). -->
+  <ControlTheme x:Key="NoteRowTheme" TargetType="ListBoxItem">
+    <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+    <Setter Property="FocusAdorner" Value="{x:Null}"/>
+    <Setter Property="Template">
+      <ControlTemplate>
+        <StackPanel>
+          <TextBlock Name="Heading" Text="{TemplateBinding local:NoteListBox.Heading}" IsVisible="{TemplateBinding local:NoteListBox.Heading, Converter={x:Static ObjectConverters.IsNotNull}}" IsHitTestVisible="False"
+                     Margin="20,14,12,6" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Muted}"/>
+          <Border Name="B" Background="Transparent" CornerRadius="8" Margin="8,1" Padding="12,9">
+            <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"/>
+          </Border>
+        </StackPanel>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:pointerover /template/ Border#B"><Setter Property="Background" Value="{DynamicResource Hover}"/></Style>
+    <Style Selector="^:selected /template/ Border#B"><Setter Property="Background" Value="{DynamicResource Selected}"/></Style>
+  </ControlTheme>
+
+  <!-- Look "Modern": the entries of a day are one card; its first and last entry have the round corners. -->
+  <ControlTheme x:Key="CardRowTheme" TargetType="ListBoxItem">
+    <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+    <Setter Property="FocusAdorner" Value="{x:Null}"/>
+    <Setter Property="Template">
+      <ControlTemplate>
+        <StackPanel>
+          <TextBlock Name="Heading" Text="{TemplateBinding local:NoteListBox.Heading}" IsVisible="{TemplateBinding local:NoteListBox.Heading, Converter={x:Static ObjectConverters.IsNotNull}}" IsHitTestVisible="False"
+                     Margin="20,16,12,8" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource GroupText}"/>
+          <Border Name="B" Background="{DynamicResource Panel}" Margin="11,0,16,2" Padding="16,10,14,11" CornerRadius="{TemplateBinding local:NoteListBox.Corners}">
+            <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"/>
+          </Border>
+        </StackPanel>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:pointerover /template/ Border#B"><Setter Property="Background" Value="{DynamicResource Hover}"/></Style>
+    <Style Selector="^:selected /template/ Border#B"><Setter Property="Background" Value="{DynamicResource Selected}"/></Style>
+  </ControlTheme>
+</ResourceDictionary>

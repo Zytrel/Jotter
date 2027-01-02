@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Jotter's window on Linux, drawn with Avalonia: the twin of Jotter.App (Windows, WPF), rebuilt one to one. What the app does lives
+    in Jotter.Desktop, what Linux does in its own way in Jotter.Linux. Colors, pictures and the writing face are taken from
+    Jotter.App itself, so both always look alike. Compiles everywhere; runs on Linux.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>Jotter</AssemblyName>
+    <RootNamespace>Jotter.App</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyTitle>Jotter</AssemblyTitle>
+    <Product>Jotter</Product>
+    <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <!-- Only the plain base (popups, scrolling, selection); every control Jotter shows has its own look in Themes/. -->
+    <PackageReference Include="Avalonia.Themes.Simple" Version="12.2.2" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Jotter.Core\Jotter.Core.csproj" />
+    <ProjectReference Include="..\Jotter.Local\Jotter.Local.csproj" />
+    <ProjectReference Include="..\Jotter.Desktop\Jotter.Desktop.csproj" />
+    <ProjectReference Include="..\Jotter.Linux\Jotter.Linux.csproj" />
+    <!-- Built and published into the same folder: Jotter.LocalAI, the process that runs the local models. -->
+    <ProjectReference Include="..\Jotter.LocalAI.Linux\Jotter.LocalAI.Linux.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Jotter.Desktop" />
+    <!-- The window tests reach the named controls of the windows. -->
+    <InternalsVisibleTo Include="Jotter.App.Linux.Tests" />
+    <AvaloniaResource Include="Fonts\*.ttf" />
+    <AvaloniaResource Include="..\Jotter.App\Fonts\*.ttf" Link="Fonts\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\Jotter.App\Assets\*" Link="Assets\%(Filename)%(Extension)" />
+    <!-- The colors and shapes of the Windows app, read at runtime (see Theme.cs). -->
+    <EmbeddedResource Include="..\Jotter.App\Themes\Dark.xaml;..\Jotter.App\Themes\Light.xaml;..\Jotter.App\Themes\Classic.xaml;..\Jotter.App\Themes\Modern.xaml;..\Jotter.App\Themes\ModernDark.xaml;..\Jotter.App\Themes\ModernLight.xaml"
+                      LogicalName="Themes/%(Filename)%(Extension)" Link="Themes\Windows\%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

@@ -11,6 +11,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Jotter.Linux.Tests" />
+    <InternalsVisibleTo Include="Jotter.App.Linux.Tests" />
     <ProjectReference Include="..\Jotter.Core\Jotter.Core.csproj" />
     <!-- The same version as Avalonia brings along. -->
     <PackageReference Include="Tmds.DBus.Protocol" Version="0.94.1" />

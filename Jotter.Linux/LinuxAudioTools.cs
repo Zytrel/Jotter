@@ -264,7 +264,7 @@ public sealed class LinuxAudioTools : IAudioTools
         return File.GetLastWriteTimeUtc(path) != before;
     }
 
-    static long? BitRateOf(string path)
+    internal static long? BitRateOf(string path)
     {
         try { return Ffmpeg.Read(path).BitsPerSecond; }
         catch (Exception ex) { Log.Error("Reading the bitrate failed for " + path, ex); return null; }

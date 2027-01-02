@@ -9,7 +9,7 @@ Jotter steht unter der GNU General Public License, Version 3 oder (nach Ihrer Wa
 | Komponente | Lizenz | Link |
 | --- | --- | --- |
 | Whisper.net 1.9.6 | MIT | https://github.com/sandrohanea/whisper.net |
-| Whisper.net.Runtime, Whisper.net.Runtime.Vulkan (1.9.0), Whisper.net.Runtime.Parakeet und Whisper.net.Runtime.Parakeet.Vulkan (native whisper.cpp-/ggml-Builds, Windows x64 CPU und Vulkan) | MIT | https://github.com/sandrohanea/whisper.net |
+| Whisper.net.Runtime, Whisper.net.Runtime.Vulkan (1.9.0), Whisper.net.Runtime.Parakeet und Whisper.net.Runtime.Parakeet.Vulkan (native whisper.cpp-/ggml-Builds, Windows und Linux x64, CPU und Vulkan) | MIT | https://github.com/sandrohanea/whisper.net |
 | whisper.cpp / ggml (in den obigen Runtimes enthalten) | MIT | https://github.com/ggml-org/whisper.cpp |
 | LLamaSharp 0.25.0 | MIT | https://github.com/SciSharp/LLamaSharp |
 | LLamaSharp.Backend.Cpu und LLamaSharp.Backend.Vulkan (native llama.cpp-Builds) | MIT | https://github.com/SciSharp/LLamaSharp |
@@ -17,8 +17,13 @@ Jotter steht unter der GNU General Public License, Version 3 oder (nach Ihrer Wa
 | NAudio 2.2.1 | MIT | https://github.com/naudio/NAudio |
 | System.Security.Cryptography.ProtectedData 8.0.0 | MIT | https://github.com/dotnet/runtime |
 | Microsoft.VisualBasic 10.3.0 | MIT | https://github.com/dotnet/runtime |
-| Newsreader (Schrift für Titel und Transkripte; statische Instanzen "Newsreader Text" und "Newsreader Display", in den Apps für Windows, Android und Wear OS) | SIL Open Font License 1.1 (`Jotter.App/Fonts/OFL.txt`) | https://github.com/productiontype/Newsreader |
-| Probeaufnahme des Benchmarks (Windows, `Jotter.Local/Assets/benchmark-de.wav`): drei deutsche Aufnahmen aus dem Datensatz FLEURS von Google (Conneau et al., 2022), aneinandergehängt und in der Lautstärke angepasst | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) | https://huggingface.co/datasets/google/fleurs |
+| Avalonia 12.2.2 (Linux-App: Avalonia, Avalonia.Desktop, Avalonia.Themes.Simple und die Pakete, die sie mitbringen) | MIT | https://github.com/AvaloniaUI/Avalonia |
+| MicroCom.Runtime 0.11.7 (Linux-App) | MIT | https://github.com/kekekeks/MicroCom |
+| SkiaSharp 3.119.4 und HarfBuzzSharp 8.3.1.3, mit Skia (BSD-3-Clause) und HarfBuzz (MIT) (Linux-App) | MIT | https://github.com/mono/SkiaSharp |
+| Tmds.DBus.Protocol 0.94.1 (Linux-App) | MIT | https://github.com/tmds/Tmds.DBus |
+| „Jotter UI“ (Schrift der Linux-App): Selawik von Microsoft, umbenannt und verändert, wie es die Lizenz verlangt, erzeugt mit `Jotter.App.Linux/Fonts/make-jotter-ui.py` | SIL Open Font License 1.1 (`Jotter.App.Linux/Fonts/OFL-Selawik.txt`) | https://github.com/microsoft/Selawik |
+| Newsreader (Schrift für Titel und Transkripte; statische Instanzen "Newsreader Text" und "Newsreader Display", in den Apps für Windows, Linux, Android und Wear OS) | SIL Open Font License 1.1 (`Jotter.App/Fonts/OFL.txt`) | https://github.com/productiontype/Newsreader |
+| Probeaufnahme des Benchmarks (Windows und Linux, `Jotter.Local/Assets/benchmark-de.wav`): drei deutsche Aufnahmen aus dem Datensatz FLEURS von Google (Conneau et al., 2022), aneinandergehängt und in der Lautstärke angepasst | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) | https://huggingface.co/datasets/google/fleurs |
 
 Nur Build- und Test-Werkzeuge (nicht ausgeliefert): xunit (Apache-2.0), Microsoft.NET.Test.Sdk (MIT), coverlet (MIT). Der Installer wird mit Inno Setup gebaut (kostenlos, freizügige Lizenz); der Setup-Code von Inno Setup ist Teil des Installers, siehe https://jrsoftware.org/files/is/license.txt.
 
@@ -34,7 +39,11 @@ Die MIT-lizenzierten Komponenten behalten ihre Copyright-Hinweise; ihre vollstä
 
 ## Vulkan
 
-Die GPU-Builds von whisper.cpp und llama.cpp (`ggml-vulkan*.dll`) nutzen den Vulkan-Loader (`vulkan-1.dll`), der mit dem Grafiktreiber kommt. Jotter liefert ihn nicht mit.
+Die GPU-Builds von whisper.cpp und llama.cpp (`ggml-vulkan*.dll`) nutzen den Vulkan-Loader (`vulkan-1.dll`), der mit dem Grafiktreiber kommt. Jotter liefert ihn nicht mit. Unter Linux sind das `libggml-vulkan*.so` und `libvulkan.so.1`.
+
+## Unter Linux genutzt, nicht ausgeliefert
+
+Die Linux-App startet FFmpeg (`ffmpeg`, `ffprobe`) als eigenes Programm und lädt die PulseAudio-Client-Bibliothek (`libpulse.so.0`, LGPL-2.1-or-later). Beides kommt von der Distribution.
 
 ## KI-Modelle (zur Laufzeit heruntergeladen, nicht mit Jotter ausgeliefert)
 
